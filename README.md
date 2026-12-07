@@ -1,8 +1,9 @@
-# SkyLive — Lightweight Open-Source Astronomy, SkyIndex Weather & Astrology App
+# TheSkyLive — Web Observatory & Lightweight Open-Source Android App
 
-**SkyLive** is a lightweight, zero-dependency, open-source Android observatory app (`minSdk 24`, `targetSdk 35`) built purely on the Android SDK — following the zero-bloat architecture of [SkyIndex](https://github.com/mizdrake7/SkyIndex).
+**SkyLive** combines the original zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source Android application (`minSdk 24`, `targetSdk 35`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
 
-It converts the single-file SkyLive web observatory into a fast native Android application with hardware-accelerated custom `Canvas` views, offline caching, GPS & worldwide city search, and zero third-party runtime libraries.
+- **Live Web App (GitHub Pages):** https://mizdrake7.github.io/SkyLive/
+- **Native Android App (`app/`):** Hardware-accelerated custom `Canvas` views, offline caching, GPS & worldwide city search, and zero third-party runtime libraries.
 
 ---
 
