@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer orbital ring -->
+    <path
+        android:pathData="M24,62A32,14 -20,1 1,84 46A32,14 -20,1 1,24 62Z"
+        android:strokeColor="#FF38BDF8"
+        android:strokeWidth="2.8" />
+    <!-- Central planet / observatory core -->
+    <path
+        android:fillColor="#FFFBBF24"
+        android:pathData="M54,40A14,14 0,1 1,53.99 40Z" />
+    <!-- Orbiting satellite dot -->
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M78,39A4,4 0,1 1,77.99 39Z" />
+    <!-- Accent stars -->
+    <path
+        android:fillColor="#FFE2E8F0"
+        android:pathData="M34,32A2,2 0,1 1,33.99 32Z" />
+    <path
+        android:fillColor="#FFC084FC"
+        android:pathData="M72,74A2.2,2.2 0,1 1,71.99 74Z" />
+</vector>

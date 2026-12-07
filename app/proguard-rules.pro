@@ -1,0 +1,4 @@
+-keep class com.skylive.app.MainActivity { *; }
+-keep class com.skylive.app.LocationHelper { *; }
+-keep class com.skylive.app.SkyDialogs { *; }
+-keep class com.skylive.app.ui.** { *; }
