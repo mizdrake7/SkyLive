@@ -4,24 +4,26 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Typeface;
 import android.view.View;
 
 /**
  * Interactive Galilean moons configuration (Io, Europa, Ganymede, Callisto)
- * with ±48h time-offset scrubbing.
+ * with ±48h time-offset scrubbing and edge-clamped labels.
  */
 public final class JupiterMoonsView extends View {
 
     private float offsetHours = 0f;
     private final SkyTheme theme;
+    private final float d;
     private final Paint axisPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint discPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint moonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Path clipPath = new Path();
 
-    private static final String[] NAMES = {"Io", "Europa", "Ganymede", "Callisto"};
+    private static final String[] SHORT_NAMES = {"Io", "Eur", "Gan", "Cal"};
     private static final double[] PERIODS = {42.456, 85.224, 171.71, 400.54};
     private static final float[] RADII_FRAC = {0.11f, 0.19f, 0.30f, 0.43f};
     private static final double[] PHASE0 = {0.9, 2.3, 4.1, 5.4};
@@ -30,17 +32,26 @@ public final class JupiterMoonsView extends View {
     public JupiterMoonsView(Context context, SkyTheme theme) {
         super(context);
         this.theme = theme;
-        float d = context.getResources().getDisplayMetrics().density;
+        this.d = context.getResources().getDisplayMetrics().density;
         axisPaint.setColor(theme.border);
         axisPaint.setStrokeWidth(1f * d);
         labelPaint.setColor(theme.textSecondary);
-        labelPaint.setTextSize(10.5f * d);
+        labelPaint.setTextSize(10f * d);
+        labelPaint.setTypeface(Typeface.DEFAULT_BOLD);
         labelPaint.setTextAlign(Paint.Align.CENTER);
     }
 
     public void setOffsetHours(float offsetHours) {
         this.offsetHours = offsetHours;
-        invalidate();
+        postInvalidateOnAnimation();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int desiredH = Math.round(118f * d);
+        setMeasuredDimension(
+                resolveSize(Math.round(320f * d), widthMeasureSpec),
+                resolveSize(desiredH, heightMeasureSpec));
     }
 
     @Override
@@ -49,7 +60,6 @@ public final class JupiterMoonsView extends View {
         float h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float d = getResources().getDisplayMetrics().density;
         float cx = w * 0.5f;
         float cy = h * 0.5f;
         float jr = 15f * d;
@@ -58,7 +68,7 @@ public final class JupiterMoonsView extends View {
 
         // Jupiter banded disc
         canvas.save();
-        clipPath.reset();
+        clipPath.rewind();
         clipPath.addCircle(cx, cy, jr, Path.Direction.CW);
         canvas.clipPath(clipPath);
         discPaint.setColor(theme.tintColor(0xFFE7C697));
@@ -69,15 +79,16 @@ public final class JupiterMoonsView extends View {
         canvas.drawRect(cx - jr, cy + 2f * d, cx + jr, cy + 6.5f * d, bandPaint);
         canvas.restore();
 
-        for (int i = 0; i < NAMES.length; i++) {
+        for (int i = 0; i < SHORT_NAMES.length; i++) {
             double angle = PHASE0[i] + (offsetHours / PERIODS[i]) * Math.PI * 2.0;
             float x = cx + (float) Math.sin(angle) * (w * RADII_FRAC[i]);
             float y = cy + (float) Math.cos(angle) * (4f * d);
             if (!(Math.cos(angle) < 0 && Math.abs(x - cx) < jr)) {
                 moonPaint.setColor(theme.tintColor(COLORS[i]));
                 canvas.drawCircle(x, y, 3.4f * d, moonPaint);
-                float labelY = (i % 2 == 0) ? cy - 16f * d : cy + 24f * d;
-                canvas.drawText(NAMES[i].substring(0, 1), x, labelY, labelPaint);
+                float labelY = (i % 2 == 0) ? cy - 17f * d : cy + 25f * d;
+                float clampedX = Math.max(16f * d, Math.min(w - 16f * d, x));
+                canvas.drawText(SHORT_NAMES[i], clampedX, labelY, labelPaint);
             }
         }
     }

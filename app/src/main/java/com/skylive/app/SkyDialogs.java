@@ -2,13 +2,18 @@ package com.skylive.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -25,6 +30,8 @@ import com.skylive.app.model.SkyModels.HorizonPos;
 import com.skylive.app.model.SkyModels.PlaceLocation;
 import com.skylive.app.model.SkyModels.SearchMatch;
 import com.skylive.app.model.SkyModels.SignPosition;
+import com.skylive.app.ui.SkyIconView;
+import com.skylive.app.ui.SkyIconView.Icon;
 import com.skylive.app.ui.SkyTheme;
 
 import java.util.List;
@@ -32,8 +39,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Pure-SDK modal dialogs for celestial object inspection, universal search,
- * and observer location configuration (GPS, Open-Meteo city search, presets, custom coords).
+ * Google Material 3 modal dialogs (28dp corner radius, 24dp padding, M3 pill action buttons)
+ * for celestial inspection, universal search, observer location, and display settings.
  */
 public final class SkyDialogs {
 
@@ -41,6 +48,12 @@ public final class SkyDialogs {
         PlaceLocation getActiveLocation();
         long getObserverUtcMs();
         SkyTheme getSkyTheme();
+        SkyTheme.Mode getThemeMode();
+        boolean isNightVision();
+        boolean isFahrenheit();
+        void onThemeModeChanged(SkyTheme.Mode mode);
+        void onNightVisionToggled();
+        void onTempUnitToggled();
         void onLocationSelected(PlaceLocation loc);
         void onRequestGpsLocation();
         void onLocateOnStarMap(String objectName);
@@ -55,6 +68,7 @@ public final class SkyDialogs {
     private final Host host;
 
     private TextView gpsStatusView;
+    private AlertDialog activeLocationDialog;
 
     public SkyDialogs(Activity activity, SkyRepository repo, ExecutorService executor,
                       Handler mainHandler, Host host) {
@@ -66,70 +80,204 @@ public final class SkyDialogs {
     }
 
     public void updateGpsStatus(String msg) {
-        if (gpsStatusView != null) {
+        if (isActivityDead()) return;
+        if (gpsStatusView != null && gpsStatusView.isAttachedToWindow()) {
             gpsStatusView.setVisibility(View.VISIBLE);
             gpsStatusView.setText(msg);
         }
     }
 
+    public void dismissLocationPicker() {
+        if (activeLocationDialog != null && activeLocationDialog.isShowing() && !isActivityDead()) {
+            activeLocationDialog.dismiss();
+            activeLocationDialog = null;
+        }
+    }
+
+    private static void styleDialogWindow(AlertDialog dialog, boolean hasTextInput) {
+        Window win = dialog.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            if (hasTextInput) {
+                win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+        }
+    }
+
+    private boolean isActivityDead() {
+        return activity.isFinishing() || activity.isDestroyed();
+    }
+
+    public void showDisplaySettingsDialog() {
+        if (isActivityDead()) return;
+        SkyTheme t = host.getSkyTheme();
+        int p = SkyTheme.dp(activity, SkyTheme.SPACE_2XL);
+
+        ScrollView outerScroll = new ScrollView(activity);
+        outerScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(t.dialogDrawable(activity));
+        root.setPadding(p, p, p, p);
+        outerScroll.addView(root);
+
+        TextView headline = new TextView(activity);
+        headline.setText("Display & Observatory");
+        headline.setTextColor(t.textPrimary);
+        headline.setTextSize(20f);
+        headline.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        headline.setIncludeFontPadding(false);
+        root.addView(headline);
+
+        TextView supporting = t.subtitleText(activity,
+                "Switch between Cosmic Dark, True AMOLED Black, Daylight Light mode, night vision & temperature units.");
+        supporting.setPadding(0, SkyTheme.dp(activity, 6), 0, SkyTheme.dp(activity, 12));
+        root.addView(supporting);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity).setView(outerScroll).create();
+
+        // 1. Surface Theme: Cosmic Dark vs AMOLED Black vs Light
+        root.addView(sectionLabel(t, "Surface Theme"));
+        final SkyTheme.Mode curMode = host.getThemeMode();
+        final int activeModeIdx = (curMode == SkyTheme.Mode.AMOLED_BLACK) ? 1
+                : (curMode == SkyTheme.Mode.LIGHT ? 2 : 0);
+        root.addView(SkyViewHelpers.segmentedRow(activity, t,
+                new String[]{"Cosmic", "AMOLED", "Light"},
+                activeModeIdx,
+                idx -> {
+                    SkyTheme.Mode target = (idx == 1) ? SkyTheme.Mode.AMOLED_BLACK
+                            : (idx == 2 ? SkyTheme.Mode.LIGHT : SkyTheme.Mode.COSMIC_DARK);
+                    if (target != curMode) {
+                        dialog.dismiss();
+                        host.onThemeModeChanged(target);
+                    }
+                }));
+
+        // 2. Red-Light Night Vision
+        root.addView(sectionLabel(t, "Dark Adaptation"));
+        root.addView(SkyViewHelpers.segmentedRow(activity, t,
+                new String[]{"Full Spectrum", "Red Night Vision"},
+                host.isNightVision() ? 1 : 0,
+                idx -> {
+                    boolean wantRed = (idx == 1);
+                    if (wantRed != host.isNightVision()) {
+                        dialog.dismiss();
+                        host.onNightVisionToggled();
+                    }
+                }));
+
+        // 3. Temperature Units
+        root.addView(sectionLabel(t, "Weather Temperature Unit"));
+        root.addView(SkyViewHelpers.segmentedRow(activity, t,
+                new String[]{"Celsius (°C)", "Fahrenheit (°F)"},
+                host.isFahrenheit() ? 1 : 0,
+                idx -> {
+                    boolean wantF = (idx == 1);
+                    if (wantF != host.isFahrenheit()) {
+                        dialog.dismiss();
+                        host.onTempUnitToggled();
+                    }
+                }));
+
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        flp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_LG);
+        footer.setLayoutParams(flp);
+
+        Button doneBtn = SkyViewHelpers.tonalButton(activity, t, "Done");
+        doneBtn.setOnClickListener(v -> dialog.dismiss());
+        footer.addView(doneBtn);
+        root.addView(footer);
+
+        styleDialogWindow(dialog, false);
+        dialog.show();
+    }
+
     public void showObjectDetail(CelestialObject obj) {
-        if (obj == null) return;
+        if (obj == null || isActivityDead()) return;
         SkyTheme t = host.getSkyTheme();
         PlaceLocation loc = host.getActiveLocation();
         HorizonPos hz = AstronomyMath.equatorialToHorizontal(
                 obj.raDeg, obj.decDeg, loc.lat, loc.lon, host.getObserverUtcMs());
 
-        int p = SkyTheme.dp(activity, 16);
+        int p = SkyTheme.dp(activity, SkyTheme.SPACE_2XL);
+        ScrollView outerScroll = new ScrollView(activity);
+        outerScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(t.bgCard);
+        root.setBackground(t.dialogDrawable(activity));
         root.setPadding(p, p, p, p);
+        outerScroll.addView(root);
 
-        TextView badge = new TextView(activity);
-        badge.setText((obj.dsoType != null ? obj.dsoType : obj.type).toUpperCase(Locale.US));
-        badge.setTextColor(t.accentSky);
-        badge.setTextSize(10.5f);
-        badge.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(badge);
+        LinearLayout objHead = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
+        objHead.setPadding(0, 0, 0, SkyTheme.dp(activity, 14));
+        Icon objIcon = "Comet".equalsIgnoreCase(obj.type) ? Icon.COMET
+                : "Deep Sky".equalsIgnoreCase(obj.type) ? Icon.DSO_GALAXY
+                : "Meteor Shower".equalsIgnoreCase(obj.type) ? Icon.METEOR
+                : SkyViewHelpers.planetIconFor(obj.name);
+        SkyIconView iconBadge = SkyViewHelpers.iconBadge(activity, t, objIcon, obj.color != 0 ? obj.color : t.accentSky, 46);
+        LinearLayout.LayoutParams iblp = (LinearLayout.LayoutParams) iconBadge.getLayoutParams();
+        iblp.rightMargin = SkyTheme.dp(activity, 12);
+        iconBadge.setLayoutParams(iblp);
+        objHead.addView(iconBadge);
+
+        LinearLayout objTitles = new LinearLayout(activity);
+        objTitles.setOrientation(LinearLayout.VERTICAL);
+        objTitles.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView badge = SkyViewHelpers.badge(activity, t,
+                obj.dsoType != null ? obj.dsoType : obj.type,
+                t.onPrimaryContainer, t.primaryContainer);
+        badge.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        objTitles.addView(badge);
 
         TextView title = new TextView(activity);
         title.setText(obj.name);
         title.setTextColor(t.textPrimary);
-        title.setTextSize(18f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, SkyTheme.dp(activity, 2), 0, SkyTheme.dp(activity, 10));
-        root.addView(title);
+        title.setTextSize(21f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setIncludeFontPadding(false);
+        title.setPadding(0, SkyTheme.dp(activity, 6), 0, 0);
+        objTitles.addView(title);
+        objHead.addView(objTitles);
+        root.addView(objHead);
 
-        addKvRow(root, t, "Right Ascension", obj.raStr, "Declination", obj.decStr);
-        addKvRow(root, t,
-                "Local Altitude", String.format(Locale.US, "%.1f° (%s)", hz.altDeg, hz.altDeg >= 0 ? "Above" : "Below"),
-                "Local Azimuth", String.format(Locale.US, "%.1f° (%s)", hz.azDeg, hz.compass));
-        addKvRow(root, t,
-                "Magnitude", String.format(Locale.US, "%.2f", obj.mag),
-                "Constellation", obj.constellation != null ? obj.constellation : "—");
+        root.addView(SkyViewHelpers.twoColRow(activity,
+                kvCell(t, "Right Ascension", obj.raStr),
+                kvCell(t, "Declination", obj.decStr), 8));
+        root.addView(SkyViewHelpers.twoColRow(activity,
+                kvCell(t, "Local Altitude", String.format(Locale.US, "%.1f° (%s)", hz.altDeg, hz.altDeg >= 0 ? "Above" : "Below")),
+                kvCell(t, "Local Azimuth", String.format(Locale.US, "%.1f° (%s)", hz.azDeg, hz.compass)), 8));
+        root.addView(SkyViewHelpers.twoColRow(activity,
+                kvCell(t, "Magnitude", String.format(Locale.US, "%.2f", obj.mag)),
+                kvCell(t, "Constellation", obj.constellation != null ? obj.constellation : "—"), 8));
 
         for (AstroBody ab : SkyCatalog.ASTRO_BODIES) {
             if (ab.name.equals(obj.name)) {
                 SignPosition trop = AstronomyMath.lonToSignData(ab.lonDeg);
                 SignPosition sid = AstronomyMath.lonToSignData(
                         AstronomyMath.norm360(ab.lonDeg - SkyCatalog.LAHIRI_AYANAMSA_DEG));
-                addKvRow(root, t,
-                        "Tropical Zodiac", trop.sign.glyph + " " + trop.degStr + " " + trop.sign.name + (ab.retrograde ? " ℞" : ""),
-                        "Vedic Sidereal", sid.degStr + " " + sid.sign.vedic);
+                root.addView(SkyViewHelpers.twoColRow(activity,
+                        kvCell(t, "Tropical Zodiac", trop.sign.glyph + " " + trop.degStr + " " + trop.sign.name + (ab.retrograde ? " ℞" : "")),
+                        kvCell(t, "Vedic Sidereal", sid.degStr + " " + sid.sign.vedic), 8));
                 break;
             }
         }
 
         TextView note = new TextView(activity);
         note.setText(obj.note != null ? obj.note : obj.name);
-        note.setTextColor(t.textSecondary);
-        note.setTextSize(12.5f);
+        SkyViewHelpers.styleBodyText(note, t);
         note.setBackground(t.innerDrawable(activity));
-        int np = SkyTheme.dp(activity, 10);
+        int np = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
         note.setPadding(np, np, np, np);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        nlp.topMargin = SkyTheme.dp(activity, 8);
+        nlp.topMargin = SkyTheme.dp(activity, 4);
         note.setLayoutParams(nlp);
         root.addView(note);
 
@@ -138,25 +286,21 @@ public final class SkyDialogs {
         actions.setGravity(Gravity.END);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = SkyTheme.dp(activity, 12);
+        alp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_LG);
         actions.setLayoutParams(alp);
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setView(root)
+                .setView(outerScroll)
                 .create();
 
-        Button locateBtn = makeDialogButton(t, "Locate on Star Map", t.accentSky, t.bgRoot);
-        locateBtn.setOnClickListener(v -> {
-            dialog.dismiss();
-            host.onLocateOnStarMap(obj.name);
-        });
-        actions.addView(locateBtn);
+        Button closeBtn = SkyViewHelpers.outlinedButton(activity, t, "Close");
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        actions.addView(closeBtn);
 
         boolean has3D = "Sun".equals(obj.name) || "Planet".equals(obj.type);
         if (has3D) {
-            Button btn3d = makeDialogButton(t, "3D View", t.accentPurple, t.bgRoot);
-            LinearLayout.LayoutParams b3lp = (LinearLayout.LayoutParams) btn3d.getLayoutParams();
-            b3lp.leftMargin = SkyTheme.dp(activity, 8);
+            Button btn3d = SkyViewHelpers.tonalButton(activity, t, "3D View");
+            setMargins(btn3d, 8, 0);
             btn3d.setOnClickListener(v -> {
                 dialog.dismiss();
                 host.onFocusIn3D(obj.name);
@@ -164,46 +308,63 @@ public final class SkyDialogs {
             actions.addView(btn3d);
         }
 
-        Button closeBtn = makeDialogButton(t, "Close", t.bgInner, t.textSecondary);
-        LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) closeBtn.getLayoutParams();
-        clp.leftMargin = SkyTheme.dp(activity, 8);
-        closeBtn.setOnClickListener(v -> dialog.dismiss());
-        actions.addView(closeBtn);
+        Button locateBtn = SkyViewHelpers.filledButton(activity, t, "Locate in Sky");
+        setMargins(locateBtn, 8, 0);
+        locateBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            host.onLocateOnStarMap(obj.name);
+        });
+        actions.addView(locateBtn);
 
         root.addView(actions);
+        styleDialogWindow(dialog, false);
         dialog.show();
     }
 
     public void showSearchDialog() {
+        if (isActivityDead()) return;
         SkyTheme t = host.getSkyTheme();
-        int p = SkyTheme.dp(activity, 16);
+        int p = SkyTheme.dp(activity, SkyTheme.SPACE_2XL);
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(t.bgCard);
+        root.setBackground(t.dialogDrawable(activity));
         root.setPadding(p, p, p, p);
 
-        TextView title = t.titleText(activity, "Search Sky & Zodiac");
-        root.addView(title);
+        LinearLayout headRow = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(activity);
+        title.setText("Search Sky & Zodiac");
+        title.setTextColor(t.textPrimary);
+        title.setTextSize(19f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setIncludeFontPadding(false);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        headRow.addView(title);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity).setView(root).create();
+
+        Button closeBtn = SkyViewHelpers.outlinedButton(activity, t, "Close");
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        headRow.addView(closeBtn);
+        root.addView(headRow);
 
         EditText input = styledInput(t, "Find Jupiter, M42, Vesta, Sagittarius...");
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ilp.topMargin = SkyTheme.dp(activity, 10);
+        ilp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
         input.setLayoutParams(ilp);
         root.addView(input);
 
         ScrollView scroll = new ScrollView(activity);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, SkyTheme.dp(activity, 260));
-        slp.topMargin = SkyTheme.dp(activity, 8);
+                LinearLayout.LayoutParams.MATCH_PARENT, SkyTheme.dp(activity, 280));
+        slp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
         scroll.setLayoutParams(slp);
 
         LinearLayout resultsBox = new LinearLayout(activity);
         resultsBox.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(resultsBox);
         root.addView(scroll);
-
-        AlertDialog dialog = new AlertDialog.Builder(activity).setView(root).create();
 
         Runnable populate = () -> {
             resultsBox.removeAllViews();
@@ -212,17 +373,17 @@ public final class SkyDialogs {
                     ? SkyCatalog.searchCatalog("a")
                     : SkyCatalog.searchCatalog(q);
             if (matches.isEmpty()) {
-                TextView empty = t.subtitleText(activity, "No matches found.");
+                TextView empty = t.subtitleText(activity, "No celestial targets or zodiac signs matched.");
                 empty.setPadding(0, SkyTheme.dp(activity, 12), 0, 0);
                 resultsBox.addView(empty);
                 return;
             }
             for (SearchMatch m : matches) {
-                LinearLayout row = new LinearLayout(activity);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setBackground(t.innerDrawable(activity));
-                int rp = SkyTheme.dp(activity, 10);
-                row.setPadding(rp, rp, rp, rp);
+                LinearLayout row = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
+                row.setBackground(t.interactiveInnerDrawable(activity));
+                int px = SkyTheme.dp(activity, 14);
+                int py = SkyTheme.dp(activity, 10);
+                row.setPadding(px, py, px, py);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 rlp.bottomMargin = SkyTheme.dp(activity, 6);
@@ -234,19 +395,25 @@ public final class SkyDialogs {
                 TextView nTv = new TextView(activity);
                 nTv.setText(m.name);
                 nTv.setTextColor(t.textPrimary);
-                nTv.setTextSize(13f);
-                nTv.setTypeface(Typeface.DEFAULT_BOLD);
+                nTv.setTextSize(14f);
+                nTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                nTv.setMaxLines(1);
+                nTv.setEllipsize(TextUtils.TruncateAt.END);
                 left.addView(nTv);
                 if (!m.subtitle.isEmpty()) {
                     TextView sTv = t.subtitleText(activity, m.subtitle);
+                    sTv.setTextSize(11.5f);
+                    sTv.setMaxLines(1);
+                    sTv.setEllipsize(TextUtils.TruncateAt.END);
                     left.addView(sTv);
                 }
                 row.addView(left);
 
-                TextView bTv = new TextView(activity);
-                bTv.setText(m.badge);
-                bTv.setTextColor(t.accentSky);
-                bTv.setTextSize(11f);
+                TextView bTv = SkyViewHelpers.badge(activity, t, m.badge, t.onSecondaryContainer, t.secondaryContainer);
+                LinearLayout.LayoutParams btlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                btlp.leftMargin = SkyTheme.dp(activity, 8);
+                bTv.setLayoutParams(btlp);
                 row.addView(bTv);
 
                 row.setOnClickListener(v -> {
@@ -268,51 +435,61 @@ public final class SkyDialogs {
         });
         populate.run();
 
+        styleDialogWindow(dialog, true);
         dialog.show();
     }
 
     public void showLocationPicker() {
+        if (isActivityDead()) return;
+        dismissLocationPicker();
         SkyTheme t = host.getSkyTheme();
-        int p = SkyTheme.dp(activity, 16);
+        int p = SkyTheme.dp(activity, SkyTheme.SPACE_2XL);
         ScrollView outerScroll = new ScrollView(activity);
+        outerScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(t.bgCard);
+        root.setBackground(t.dialogDrawable(activity));
         root.setPadding(p, p, p, p);
         outerScroll.addView(root);
 
-        root.addView(t.titleText(activity, "Observer Location"));
+        TextView title = new TextView(activity);
+        title.setText("Observer Location");
+        title.setTextColor(t.textPrimary);
+        title.setTextSize(20f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setIncludeFontPadding(false);
+        root.addView(title);
+
         TextView desc = t.subtitleText(activity,
-                "Used for local weather, AQI, sunrise/sunset, sidereal time, star map & altitudes.");
-        desc.setPadding(0, SkyTheme.dp(activity, 4), 0, SkyTheme.dp(activity, 10));
+                "Used automatically for local weather, AQI, sunrise/sunset, sidereal time & star map.");
+        desc.setPadding(0, SkyTheme.dp(activity, 6), 0, SkyTheme.dp(activity, 14));
         root.addView(desc);
 
         AlertDialog dialog = new AlertDialog.Builder(activity).setView(outerScroll).create();
+        activeLocationDialog = dialog;
 
-        Button gpsBtn = makeDialogButton(t, "Detect My Current Location (GPS)", t.accentSky, t.bgRoot);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gpsBtn.setLayoutParams(glp);
+        Button gpsBtn = SkyViewHelpers.filledButton(activity, t, "Use My Current Location (GPS)");
+        gpsBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         gpsBtn.setOnClickListener(v -> host.onRequestGpsLocation());
         root.addView(gpsBtn);
 
         gpsStatusView = new TextView(activity);
         gpsStatusView.setVisibility(View.GONE);
         gpsStatusView.setTextColor(t.accentAmber);
-        gpsStatusView.setTextSize(11.5f);
-        gpsStatusView.setPadding(0, SkyTheme.dp(activity, 6), 0, 0);
+        gpsStatusView.setTextSize(12f);
+        gpsStatusView.setPadding(0, SkyTheme.dp(activity, 8), 0, 0);
         root.addView(gpsStatusView);
 
         // City Search via Open-Meteo Geocoding
-        TextView searchLbl = sectionLabel(t, "Search Any City Worldwide");
-        root.addView(searchLbl);
+        root.addView(sectionLabel(t, "Search Any City Worldwide"));
 
-        LinearLayout searchRow = new LinearLayout(activity);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout searchRow = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
         EditText cityInput = styledInput(t, "City (e.g. Mumbai, London, Cairo)...");
         cityInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button searchBtn = makeDialogButton(t, "Search", t.bgInner, t.accentSky);
-        ((LinearLayout.LayoutParams) searchBtn.getLayoutParams()).leftMargin = SkyTheme.dp(activity, 6);
+        Button searchBtn = SkyViewHelpers.tonalButton(activity, t, "Search");
+        setMargins(searchBtn, 8, 0);
         searchRow.addView(cityInput);
         searchRow.addView(searchBtn);
         root.addView(searchRow);
@@ -332,20 +509,21 @@ public final class SkyDialogs {
                 try {
                     List<PlaceLocation> found = repo.searchCities(q);
                     mainHandler.post(() -> {
+                        if (isActivityDead() || !dialog.isShowing()) return;
                         cityResults.removeAllViews();
                         if (found.isEmpty()) {
                             cityResults.addView(t.subtitleText(activity, "No cities found."));
                             return;
                         }
                         for (PlaceLocation c : found) {
-                            Button b = makeDialogButton(t,
+                            Button b = makeListButton(t,
                                     String.format(Locale.US, "%s (%.2f°, %.2f°)", c.name, c.lat, c.lon),
-                                    t.bgInner, t.textPrimary);
+                                    t.textPrimary);
+                            SkyViewHelpers.applyTabularNumerals(b);
                             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                            blp.topMargin = SkyTheme.dp(activity, 4);
+                            blp.topMargin = SkyTheme.dp(activity, 6);
                             b.setLayoutParams(blp);
-                            b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                             b.setOnClickListener(cv -> {
                                 dialog.dismiss();
                                 host.onLocationSelected(c);
@@ -355,6 +533,7 @@ public final class SkyDialogs {
                     });
                 } catch (Exception e) {
                     mainHandler.post(() -> {
+                        if (isActivityDead() || !dialog.isShowing()) return;
                         cityResults.removeAllViews();
                         cityResults.addView(t.subtitleText(activity, "Offline — pick a preset or enter coordinates."));
                     });
@@ -367,12 +546,11 @@ public final class SkyDialogs {
         if (!saved.isEmpty()) {
             root.addView(sectionLabel(t, "Saved Places (Long-press to remove)"));
             for (PlaceLocation sp : saved) {
-                Button b = makeDialogButton(t, sp.name, t.bgInner, t.textPrimary);
+                Button b = makeListButton(t, sp.name, t.textPrimary);
                 LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                blp.topMargin = SkyTheme.dp(activity, 4);
+                blp.topMargin = SkyTheme.dp(activity, 6);
                 b.setLayoutParams(blp);
-                b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 b.setOnClickListener(v -> {
                     dialog.dismiss();
                     host.onLocationSelected(sp);
@@ -389,26 +567,28 @@ public final class SkyDialogs {
             }
         }
 
-        // Quick Presets
+        // Quick Presets (equal-width & equal-height rows)
         root.addView(sectionLabel(t, "Quick Cities"));
         for (int i = 0; i < SkyCatalog.LOCATION_PRESETS.size(); i += 2) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            for (int j = 0; j < 2 && i + j < SkyCatalog.LOCATION_PRESETS.size(); j++) {
-                PlaceLocation pl = SkyCatalog.LOCATION_PRESETS.get(i + j);
-                Button b = makeDialogButton(t, pl.name, t.bgInner, t.textSecondary);
-                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                blp.topMargin = SkyTheme.dp(activity, 4);
-                if (j == 1) blp.leftMargin = SkyTheme.dp(activity, 6);
-                b.setLayoutParams(blp);
-                b.setOnClickListener(v -> {
+            PlaceLocation pl1 = SkyCatalog.LOCATION_PRESETS.get(i);
+            Button b1 = makeListButton(t, pl1.name, t.textSecondary);
+            b1.setGravity(Gravity.CENTER);
+            b1.setOnClickListener(v -> {
+                dialog.dismiss();
+                host.onLocationSelected(pl1);
+            });
+
+            Button b2 = null;
+            if (i + 1 < SkyCatalog.LOCATION_PRESETS.size()) {
+                PlaceLocation pl2 = SkyCatalog.LOCATION_PRESETS.get(i + 1);
+                b2 = makeListButton(t, pl2.name, t.textSecondary);
+                b2.setGravity(Gravity.CENTER);
+                b2.setOnClickListener(v -> {
                     dialog.dismiss();
-                    host.onLocationSelected(pl);
+                    host.onLocationSelected(pl2);
                 });
-                row.addView(b);
             }
-            root.addView(row);
+            root.addView(SkyViewHelpers.twoColRow(activity, b1, b2, 6));
         }
 
         // Custom Coordinates
@@ -418,35 +598,23 @@ public final class SkyDialogs {
         nameIn.setText(active.name);
         root.addView(nameIn);
 
-        LinearLayout coordRow = new LinearLayout(activity);
-        coordRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        crlp.topMargin = SkyTheme.dp(activity, 6);
-        coordRow.setLayoutParams(crlp);
-
-        EditText latIn = styledInput(t, "Lat");
+        EditText latIn = styledInput(t, "Lat (°)");
         latIn.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         latIn.setText(String.valueOf(active.lat));
-        latIn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        SkyViewHelpers.applyTabularNumerals(latIn);
 
-        EditText lonIn = styledInput(t, "Lon");
+        EditText lonIn = styledInput(t, "Lon (°)");
         lonIn.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         lonIn.setText(String.valueOf(active.lon));
-        LinearLayout.LayoutParams lonLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lonLp.leftMargin = SkyTheme.dp(activity, 6);
-        lonIn.setLayoutParams(lonLp);
+        SkyViewHelpers.applyTabularNumerals(lonIn);
 
         EditText tzIn = styledInput(t, "UTC+h");
         tzIn.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         tzIn.setText(String.valueOf(active.tzHours));
-        LinearLayout.LayoutParams tzLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tzLp.leftMargin = SkyTheme.dp(activity, 6);
-        tzIn.setLayoutParams(tzLp);
+        SkyViewHelpers.applyTabularNumerals(tzIn);
 
-        coordRow.addView(latIn);
-        coordRow.addView(lonIn);
-        coordRow.addView(tzIn);
+        LinearLayout coordRow = SkyViewHelpers.threeColRow(activity, latIn, lonIn, tzIn, 0);
+        setMargins(coordRow, 0, 8);
         root.addView(coordRow);
 
         LinearLayout footer = new LinearLayout(activity);
@@ -454,13 +622,13 @@ public final class SkyDialogs {
         footer.setGravity(Gravity.END);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        flp.topMargin = SkyTheme.dp(activity, 12);
+        flp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_LG);
         footer.setLayoutParams(flp);
 
-        Button cancel = makeDialogButton(t, "Cancel", t.bgInner, t.textSecondary);
+        Button cancel = SkyViewHelpers.outlinedButton(activity, t, "Cancel");
         cancel.setOnClickListener(v -> dialog.dismiss());
-        Button apply = makeDialogButton(t, "Apply Location", t.accentSky, t.bgRoot);
-        ((LinearLayout.LayoutParams) apply.getLayoutParams()).leftMargin = SkyTheme.dp(activity, 8);
+        Button apply = SkyViewHelpers.filledButton(activity, t, "Apply");
+        setMargins(apply, 8, 0);
         apply.setOnClickListener(v -> {
             try {
                 String nm = nameIn.getText().toString().trim();
@@ -478,82 +646,70 @@ public final class SkyDialogs {
         footer.addView(apply);
         root.addView(footer);
 
-        dialog.setOnDismissListener(d -> gpsStatusView = null);
+        dialog.setOnDismissListener(d -> {
+            gpsStatusView = null;
+            if (activeLocationDialog == dialog) activeLocationDialog = null;
+        });
+        styleDialogWindow(dialog, true);
         dialog.show();
     }
 
-    private void addKvRow(LinearLayout parent, SkyTheme t, String k1, String v1, String k2, String v2) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = SkyTheme.dp(activity, 6);
-        row.setLayoutParams(lp);
-        row.addView(kvCell(t, k1, v1, false));
-        row.addView(kvCell(t, k2, v2, true));
-        parent.addView(row);
+    private void setMargins(View v, int leftDp, int topDp) {
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+        if (lp == null) {
+            lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        }
+        if (leftDp > 0) lp.leftMargin = SkyTheme.dp(activity, leftDp);
+        if (topDp > 0) lp.topMargin = SkyTheme.dp(activity, topDp);
+        v.setLayoutParams(lp);
     }
 
-    private LinearLayout kvCell(SkyTheme t, String k, String v, boolean marginLeft) {
-        LinearLayout cell = new LinearLayout(activity);
-        cell.setOrientation(LinearLayout.VERTICAL);
-        cell.setBackground(t.innerDrawable(activity));
-        int p = SkyTheme.dp(activity, 8);
-        cell.setPadding(p, p, p, p);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        if (marginLeft) lp.leftMargin = SkyTheme.dp(activity, 6);
-        cell.setLayoutParams(lp);
-
-        TextView kTv = new TextView(activity);
-        kTv.setText(k.toUpperCase(Locale.US));
-        kTv.setTextColor(t.textMuted);
-        kTv.setTextSize(9.5f);
-        cell.addView(kTv);
-
-        TextView vTv = new TextView(activity);
-        vTv.setText(v);
-        vTv.setTextColor(t.textPrimary);
-        vTv.setTextSize(12f);
-        vTv.setTypeface(Typeface.MONOSPACE);
-        cell.addView(vTv);
-        return cell;
+    private LinearLayout kvCell(SkyTheme t, String k, String v) {
+        return SkyViewHelpers.metricTile(activity, t, k, v, null);
     }
 
     private TextView sectionLabel(SkyTheme t, String text) {
-        TextView tv = new TextView(activity);
-        tv.setText(text.toUpperCase(Locale.US));
-        tv.setTextColor(t.textMuted);
-        tv.setTextSize(10.5f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(0, SkyTheme.dp(activity, 12), 0, SkyTheme.dp(activity, 6));
+        TextView tv = t.microLabel(activity, text);
+        tv.setPadding(0, SkyTheme.dp(activity, 16), 0, SkyTheme.dp(activity, 8));
         return tv;
     }
 
     private EditText styledInput(SkyTheme t, String hint) {
         EditText et = new EditText(activity);
         et.setHint(hint);
-        et.setHintTextColor(t.textMuted);
+        et.setHintTextColor(t.textDim);
         et.setTextColor(t.textPrimary);
-        et.setTextSize(13f);
+        et.setTextSize(14f);
         et.setSingleLine(true);
         et.setBackground(t.innerDrawable(activity));
-        int p = SkyTheme.dp(activity, 10);
-        et.setPadding(p, p, p, p);
+        int px = SkyTheme.dp(activity, 14);
+        int py = SkyTheme.dp(activity, 12);
+        et.setPadding(px, py, px, py);
+        et.setMinHeight(SkyTheme.dp(activity, 48));
         return et;
     }
 
-    private Button makeDialogButton(SkyTheme t, String text, int bgColor, int fgColor) {
+    private Button makeListButton(SkyTheme t, String text, int fgColor) {
         Button b = new Button(activity);
         b.setText(text);
         b.setAllCaps(false);
         b.setTextColor(fgColor);
-        b.setTextSize(12f);
-        b.setBackground(t.roundedRect(activity, bgColor, t.border, 10));
-        int px = SkyTheme.dp(activity, 12);
-        int py = SkyTheme.dp(activity, 7);
+        b.setTextSize(13f);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setIncludeFontPadding(false);
+        b.setMaxLines(1);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setStateListAnimator(null);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setBackground(t.interactivePillDrawable(activity, t.bgInner,
+                (t.amoledBlack || t.lightTheme) ? t.cardBorder : 0));
+        int px = SkyTheme.dp(activity, 18);
+        int py = SkyTheme.dp(activity, 10);
         b.setPadding(px, py, px, py);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
+        int minH = SkyTheme.dp(activity, 48);
+        b.setMinHeight(minH);
+        b.setMinimumHeight(minH);
         b.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return b;

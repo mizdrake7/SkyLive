@@ -1,69 +1,68 @@
-# TheSkyLive — Web Observatory & Lightweight Open-Source Android App
+# SkyLive v1 — Web Observatory & Native Material 3 Android App
 
-**SkyLive** combines the original zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source Android application (`minSdk 24`, `targetSdk 35`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
+**SkyLive** combines a mobile-responsive, zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source native Android application (`minSdk 24`, `targetSdk 35`, `v1`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
 
 - **Live Web App (GitHub Pages):** https://mizdrake7.github.io/SkyLive/
-- **Native Android App (`app/`):** Hardware-accelerated custom `Canvas` views, offline caching, GPS & worldwide city search, and zero third-party runtime libraries.
+- **Native Android App (`app/`):** Material 3 dark/AMOLED/light UI, 60–120fps `Choreographer`-synced custom `Canvas` views, automatic GPS & Geocoder city resolution, offline caching, and zero third-party runtime libraries.
 
 ---
 
 ## Features
 
-### 1. Sky Overview & Planetary Telemetry
-- **Live / Showcase Clock Mode**: Switch between live real-time ephemerides and the grounded `2026-12-03` showcase epoch, with local Sunrise, Transit, Sunset, and Local Sidereal Time (LST).
+### 1. Highlighted Live Sky Overview & Vector Logos
+- **Live Real-Time Observatory Hero**: Always-live telemetry showing active observer city, sky state (`Daytime`, `Twilight`, `Night`), local time (`tnum`), **Live Weather + Stargazing Sky Index**, **Solar Altitude + Local Sidereal Time (LST)**, Sunrise/Noon/Sunset, and **US AQI**.
+- **Custom Vector Icons & 3D Planet Logos (`SkyIconView`)**: Hardware-accelerated Canvas badges across navigation tabs, highlight tiles, weather/space metrics, and shaded 3D mini-globes for Mercury through Neptune (with Jupiter's belts & Saturn's tilted rings).
 - **Sun & Moon Discs (`SunMoonDiscView`)**: Vector-drawn solar disc and lunar phase terminator with live Altitude, Azimuth, R.A., Declination, and Zodiac positions.
-- **Planets Table & Apparent Sizes (`ApparentSizesView`)**: Mercury through Neptune with live horizon visibility color-coding (`≥30°`, `<30°`, `Below`), proportional apparent angular diameters in arcseconds, and quick jump to **Star Map** or **3D System**.
-- **Jupiter & Saturn Moons (`JupiterMoonsView`, `SaturnMoonsView`)**: Interactive ±48h time scrubber for Io, Europa, Ganymede & Callisto, upcoming Galilean phenomena in local time, and Saturn's inclined rings with 5 major moons.
-- **Red-Light Night Vision Mode**: One-tap `Red` toggle shifts the entire UI and custom `Canvas` charts into a dark-adapted red palette for telescope sessions.
+- **Apparent Sizes & Planetary Moons (`ApparentSizesView`, `JupiterMoonsView`, `SaturnMoonsView`)**: Proportional angular diameters in arcseconds, interactive ±48h Galilean moons scrubber (Io, Europa, Ganymede, Callisto), and Saturn's rings with 5 major satellites.
+- **Smart Back Navigation**: Pressing the Android Back button or Predictive Back gesture from any section returns cleanly to the **Overview** homepage before exiting.
 
-### 2. SkyIndex Weather & CAMS Air Quality
+### 2. Material 3 Themes & Display Settings
+- **3 Surface Themes + Dark Adaptation (`SkyTheme`)**: Switch seamlessly between **Cosmic Dark**, **True AMOLED Black (`#000000`)**, and **Daylight Light**, plus **Red Night Vision** for telescope dark adaptation — synced across system bars, dialogs, and custom `Canvas` views.
+- **`index.html` Mobile Scaling & AMOLED Mode**: Viewport safe-area insets (`env(safe-area-inset-*)`), responsive `clamp()` typography, `ResizeObserver` HiDPI canvases, and toggleable `data-theme="amoled"` persisted in `localStorage`.
+
+### 3. Automatic Location & SkyIndex Weather / CAMS Air Quality
+- **Auto GPS & Worldwide Search (`LocationHelper`, `SkyDialogs`)**: Automatically detects device GPS location and resolves city/timezone via `Geocoder` + `TimeZone`, with instant worldwide Open-Meteo city search, presets, and custom coordinates.
 - **Animated Sky Hero (`AnimatedWeatherHeroView`)**: Lifecycle-aware `Choreographer` sky canvas with rain, snow, and twinkling starfield animations plus a 0–100 **Stargazing Sky Index**.
-- **Multi-Model Open-Meteo Forecasts**: Switch between `Best Match (Auto)`, `ECMWF IFS`, `NOAA GFS`, and `DWD ICON`, with `°C / °F` toggle and offline `SharedPreferences` caching.
-- **Atmospheric Telemetry & 24-Hour Curves (`HourlyChartView`)**: 8 detail metric tiles, touch-scrubbable 24-hour curves (**Temp**, **Clouds**, **Rain %**, **Wind**, **UV**), and a 12-hour quick strip.
-- **CAMS Air Quality & Extended Forecast (`TempRangeBarView`, `SunArcView`)**: US & EU AQI, PM₂.₅, PM₁₀, O₃, NO₂, Dust, CO/SO₂, Aerosol Optical Depth (AOD), 7-day / 14-day temperature range bars, and parabolic daylight path.
+- **Multi-Model Open-Meteo Forecasts & Charts (`HourlyChartView`, `TempRangeBarView`, `SunArcView`)**: Switch between `Best Match (Auto)`, `ECMWF IFS`, `NOAA GFS`, and `DWD ICON`, inspect 24h touch-scrubbable curves (**Temp**, **Clouds**, **Rain**, **Wind**, **UV**), CAMS AQI telemetry, 7-day / 14-day range bars, and parabolic daylight curves.
 
-### 3. Interactive Planetarium Star Map (`StarMapView`)
+### 4. Interactive Planetarium Star Map (`StarMapView`)
 - Stereographic zenith all-sky projection with Alt/Az horizon grid, ecliptic path, 49 bright stars, 9 constellation stick figures, Sun, Moon, Planets, Messier deep-sky objects, Comets, Asteroids, and Meteor Radiants.
 - Supports tap-to-inspect targeting, ±12h time-shift scrubber, real-time sky animation, 8 layer checkboxes, Quick Locate chips, and **Save PNG** export to `Pictures/SkyLive`.
 
-### 4. Interactive 3D-Projected Solar System (`SolarSystemView`)
-- Pure-SDK 3D perspective projection on `Canvas` (zero WebGL/Three.js overhead) with touch-drag orbital rotation, `+ / −` zoom, variable simulation speeds (`1s = 1 day` to `1s = 1 year`), Saturn rings, and per-planet camera lock.
+### 5. Interactive 3D-Projected Solar System (`SolarSystemView`)
+- Pure-SDK 3D perspective projection on `Canvas` with pinch-to-zoom, touch-drag orbital rotation, variable simulation speeds (`1s = 1 day` to `1s = 1 year`), Saturn rings, and per-planet camera lock.
 
-### 5. ISS Live Tracker, Space Weather & Observing Tools
-- **Live ISS Ground Track (`IssGroundTrackView`)**: Real-time orbital telemetry via WhereTheISS.at with automatic orbital propagation fallback, observer marker, and visibility footprint.
-- **NOAA SWPC Space Weather & Deep-Space Probes**: Live planetary Kp index fetch + fallback, solar flux, aurora alerts, and JPL/DSN distances for Voyager 1 & 2, Europa Clipper, Juno, JWST, and Aditya-L1.
-- **Telescope & Eyepiece FOV Simulator (`EyepieceFovView`)**: Calculates magnification, focal ratio, true FOV, exit pupil, Dawes' limit, and limiting magnitude with a simulated reticle view.
-- **Bortle Dark-Sky Scale Explorer**: Interactive Class 1–9 slider with Naked-Eye Limiting Magnitude (NELM) and recommended targets.
+### 6. ISS Live Tracker, Space Weather & Observing Tools
+- **Live ISS Ground Track (`IssGroundTrackView`)**: Real-time orbital telemetry via WhereTheISS.at with orbital propagation fallback, observer marker, and visibility footprint.
+- **NOAA SWPC Space Weather & Deep-Space Probes**: Live planetary Kp index fetch + fallback, 10.7cm solar flux, aurora alerts, and JPL/DSN telemetry for Voyager 1 & 2, Europa Clipper, Juno, JWST, and Aditya-L1.
+- **Telescope & Eyepiece FOV Simulator (`EyepieceFovView`)**: Magnification, focal ratio, true FOV, exit pupil, Dawes' limit, and limiting magnitude with simulated reticle view, plus an interactive **Bortle Dark-Sky Scale Explorer**.
 
-### 6. Sky Catalog, Lunar Calendar & Eclipses
-- Altitude filter (`All`, `Above Horizon`, `Alt ≥ 30°`) and sorting (`Mag`, `Altitude`, `Name`) across Messier DSOs, Top 10 Comets, Top 10 Asteroids, and Active Meteor Showers, plus the December 2026 Lunar Calendar and 2027 NASA Eclipse schedule.
-
-### 7. Western Tropical & Vedic Sidereal Astrology (`AstroWheelView`)
-- Interactive transit wheel with Western Tropical and Vedic Sidereal (Lahiri Ayanamsa `24°13′`) toggle, aspect chords, Vedic Panchang, Element & Modality balance, exact aspects, personal Natal/Chinese/Life Path calculator, Chaldean Planetary Hours (`Hora`), and daily Zodiac transit guide.
+### 7. Sky Catalog & Astrology (`AstroWheelView`)
+- Altitude-filtered and sorted catalogs across Messier DSOs, Brightest Comets, Brightest Asteroids, Meteor Showers, Lunar Phases, and 2027 NASA Eclipses.
+- Western Tropical & Vedic Sidereal (Lahiri Ayanamsa `24°13′`) transit wheel, aspect chords, Vedic Panchang, Element & Modality balance, exact planetary aspects, personal Natal/Chinese/Life Path calculator, Chaldean Planetary Hours (`Hora`), and daily Zodiac transit guide.
 
 ---
 
 ## Architecture & Build
 
-- **Language & SDK**: Java 11, pure Android SDK (`minSdk 24`, `targetSdk 35`), `android.useAndroidX=false`.
+- **Language & SDK**: Java, pure Android SDK (`minSdk 24`, `targetSdk 35`), zero XML layouts (`android.useAndroidX=false`).
 - **Dependencies**: Zero runtime external dependencies (`junit:junit:4.13.2` for JVM unit tests only).
+- **Persistent In-Place Updates**: Builds with `skylive-release.jks` (`versionCode >= 2`) maintain a single consistent signing certificate so every version update installs directly over previous releases without uninstalling.
 - **Build locally**:
   ```bash
-  gradle test --no-daemon
-  gradle assembleDebug assembleRelease --no-daemon
+  gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon
   ```
 - **Build & upload APKs to sendit.sh locally**:
   ```bash
   ./scripts/build-and-upload.sh
   ```
-- **CI**: [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs unit tests and builds/signs Debug & Release APKs automatically on push or manual dispatch.
+- **CI**: [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs unit tests and builds Debug & Release APKs automatically on push or manual dispatch.
 
 ## Data Sources
 - [Open-Meteo Forecast & Geocoding API](https://open-meteo.com/)
 - [Open-Meteo / CAMS Air Quality API](https://open-meteo.com/en/docs/air-quality-api)
 - [WhereTheISS.at API](https://wheretheiss.at/)
 - [NOAA SWPC Planetary K-Index](https://www.swpc.noaa.gov/)
-- Grounded ephemeris, deep-space, eclipse, and Panchang datasets (Epoch: `2026-12-03`)
 
 ## License
 MIT License — see [`LICENSE`](LICENSE).

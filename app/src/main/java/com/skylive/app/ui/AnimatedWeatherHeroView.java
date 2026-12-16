@@ -4,18 +4,21 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.view.Choreographer;
 import android.view.View;
 
 /**
  * Hardware-accelerated, lifecycle-aware animated sky hero canvas for the Weather & AQI tab.
- * Automatically pauses animations when detached or invisible to preserve battery.
+ * Syncs with SkyTheme (including true AMOLED Black) and pauses automatically when off-screen.
  */
 public final class AnimatedWeatherHeroView extends View implements Choreographer.FrameCallback {
 
     private final SkyTheme theme;
+    private final float d;
     private final Paint bgPaint = new Paint();
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private boolean isDay = false;
@@ -24,20 +27,20 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
     private boolean running = false;
     private float phase = 0f;
     private long lastFrameNs = 0L;
-    private int lastW = -1;
-    private int lastH = -1;
 
     public AnimatedWeatherHeroView(Context context, SkyTheme theme) {
         super(context);
         this.theme = theme;
+        this.d = context.getResources().getDisplayMetrics().density;
+        particlePaint.setStrokeCap(Paint.Cap.ROUND);
     }
 
     public void setCondition(boolean isDay, int wmoCode) {
         this.isDay = isDay;
         this.isRaining = (wmoCode >= 51 && wmoCode <= 67) || (wmoCode >= 80 && wmoCode <= 99);
         this.isSnowing = (wmoCode >= 71 && wmoCode <= 77);
-        this.lastW = -1;
-        invalidate();
+        rebuildShaders(getWidth(), getHeight());
+        postInvalidateOnAnimation();
     }
 
     public void setActive(boolean active) {
@@ -49,6 +52,36 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
             running = false;
             Choreographer.getInstance().removeFrameCallback(this);
         }
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        rebuildShaders(w, h);
+    }
+
+    private void rebuildShaders(int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        int c0;
+        int c1;
+        if (theme.amoledBlack) {
+            c0 = theme.tintColor(isDay ? 0xFF041424 : 0xFF000000);
+            c1 = theme.tintColor(isDay ? 0xFF091B3A : 0xFF0A0B14);
+        } else if (theme.lightTheme) {
+            c0 = isDay ? 0xFFE0F2FE : 0xFFE2E8F0;
+            c1 = isDay ? 0xFFDBEAFE : 0xFFF1F5F9;
+        } else {
+            c0 = theme.tintColor(isDay ? 0xFF0C4A6E : 0xFF090D1F);
+            c1 = theme.tintColor(isDay ? 0xFF1E3A8A : 0xFF1E1B4B);
+        }
+        bgPaint.setShader(new LinearGradient(0f, 0f, w, h, c0, c1, Shader.TileMode.CLAMP));
+
+        int glowCore = theme.lightTheme
+                ? (isDay ? 0x33F59E0B : 0x220284C7)
+                : theme.tintColor(isDay ? 0x2638BDF8 : (theme.amoledBlack ? 0x1A38BDF8 : 0x246366F1));
+        glowPaint.setShader(new RadialGradient(
+                w * 0.85f, h * 0.15f, Math.max(w, h) * 0.65f,
+                glowCore, 0x00000000, Shader.TileMode.CLAMP));
     }
 
     @Override
@@ -79,40 +112,34 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        if (w != lastW || h != lastH) {
-            lastW = w;
-            lastH = h;
-            int c0 = theme.tintColor(isDay ? 0xFF0C4A6E : 0xFF090D1F);
-            int c1 = theme.tintColor(isDay ? 0xFF1E3A8A : 0xFF1E1B4B);
-            bgPaint.setShader(new LinearGradient(0f, 0f, w, h, c0, c1, Shader.TileMode.CLAMP));
-        }
         canvas.drawRect(0f, 0f, w, h, bgPaint);
+        canvas.drawRect(0f, 0f, w, h, glowPaint);
 
-        float d = getResources().getDisplayMetrics().density;
         if (isRaining) {
             particlePaint.setColor(theme.tintColor(0x6638BDF8));
             particlePaint.setStrokeWidth(1.4f * d);
             for (int i = 0; i < 36; i++) {
-                float x = ((i * 73) % w);
+                float x = (i * 73) % w;
                 float y = (((i * 41) + phase * 260f) % (h + 20f)) - 10f;
                 canvas.drawLine(x, y, x - 4f * d, y + 12f * d, particlePaint);
             }
         } else if (isSnowing) {
             particlePaint.setColor(theme.tintColor(0x99FFFFFF));
             for (int i = 0; i < 36; i++) {
-                float x = ((i * 89 + (float) Math.sin(phase + i) * 12f) % w);
-                float y = (((i * 47) + phase * 65f) % h);
+                float x = ((i * 89 + (float) Math.sin(phase + i) * 12f) % w + w) % w;
+                float y = ((i * 47) + phase * 65f) % h;
                 canvas.drawCircle(x, y, (1.2f + (i % 2)) * d, particlePaint);
             }
         } else {
-            int starCount = isDay ? 18 : 48;
+            int starCount = isDay ? 16 : 44;
+            int baseStar = theme.tintColor(0xFFFFFFFF) & 0x00FFFFFF;
             for (int i = 0; i < starCount; i++) {
-                float twinkle = 0.55f + 0.45f * (float) Math.sin(phase * 1.8f + i * 1.3f);
-                int alpha = Math.round((isDay ? 28 : 110) * twinkle);
-                particlePaint.setColor((alpha << 24) | (theme.tintColor(0xFFFFFFFF) & 0x00FFFFFF));
+                float twinkle = 0.50f + 0.50f * (float) Math.sin(phase * 1.6f + i * 1.3f);
+                int alpha = Math.round((isDay ? 26 : 115) * twinkle);
+                particlePaint.setColor((alpha << 24) | baseStar);
                 float x = (i * 97) % w;
                 float y = (i * 53) % h;
-                canvas.drawCircle(x, y, ((i % 2) + 0.8f) * d, particlePaint);
+                canvas.drawCircle(x, y, ((i % 2) * 0.5f + 0.8f) * d, particlePaint);
             }
         }
     }

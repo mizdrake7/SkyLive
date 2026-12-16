@@ -9,24 +9,49 @@ import android.graphics.Shader;
 import android.view.View;
 
 /**
- * Gradient temperature range bar for daily forecast rows.
+ * Gradient temperature range bar for daily forecast rows with cached LinearGradient.
  */
 public final class TempRangeBarView extends View {
 
     private final SkyTheme theme;
-    private final float leftFrac;
-    private final float rightFrac;
+    private final float d;
+    private float leftFrac;
+    private float rightFrac;
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private int lastW = -1;
 
     public TempRangeBarView(Context context, SkyTheme theme, float leftFrac, float rightFrac) {
         super(context);
         this.theme = theme;
+        this.d = context.getResources().getDisplayMetrics().density;
+        setRange(leftFrac, rightFrac);
+        trackPaint.setColor(theme.bgInner);
+    }
+
+    public void setRange(float leftFrac, float rightFrac) {
         this.leftFrac = Math.max(0f, Math.min(0.92f, leftFrac));
         this.rightFrac = Math.max(this.leftFrac + 0.08f, Math.min(1f, rightFrac));
-        trackPaint.setColor(theme.bgInner);
+        invalidate();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int desiredH = Math.round(7f * d);
+        setMeasuredDimension(
+                resolveSize(Math.round(80f * d), widthMeasureSpec),
+                resolveSize(desiredH, heightMeasureSpec));
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w <= 0) return;
+        fillPaint.setShader(new LinearGradient(
+                0f, 0f, w, 0f,
+                new int[]{theme.accentSky, theme.accentAmber, theme.accentRose},
+                null,
+                Shader.TileMode.CLAMP));
     }
 
     @Override
@@ -39,17 +64,7 @@ public final class TempRangeBarView extends View {
         rect.set(0f, 0f, w, h);
         canvas.drawRoundRect(rect, r, r, trackPaint);
 
-        float x0 = leftFrac * w;
-        float x1 = rightFrac * w;
-        if (w != lastW) {
-            lastW = w;
-            fillPaint.setShader(new LinearGradient(
-                    0f, 0f, w, 0f,
-                    new int[]{theme.accentSky, theme.accentAmber, theme.accentRose},
-                    null,
-                    Shader.TileMode.CLAMP));
-        }
-        rect.set(x0, 0f, x1, h);
+        rect.set(leftFrac * w, 0f, rightFrac * w, h);
         canvas.drawRoundRect(rect, r, r, fillPaint);
     }
 }

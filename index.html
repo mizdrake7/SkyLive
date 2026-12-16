@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>TheSkyLive — Astronomy, Astrology &amp; SkyIndex Weather Observatory</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -11,28 +11,113 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
-    :root { color-scheme: dark; }
+    :root {
+      color-scheme: dark;
+      --bg-root: #060a14;
+      --bg-header: rgba(6, 10, 20, 0.90);
+      --bg-subheader: rgba(2, 6, 23, 0.60);
+      --bg-card-top: rgba(15, 23, 42, 0.86);
+      --bg-card-bot: rgba(10, 15, 30, 0.92);
+      --bg-inner: rgba(2, 6, 23, 0.72);
+      --bg-canvas: #030712;
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-subtle: rgba(30, 41, 59, 0.80);
+    }
+    html[data-theme="amoled"] {
+      --bg-root: #000000;
+      --bg-header: rgba(0, 0, 0, 0.95);
+      --bg-subheader: #000000;
+      --bg-card-top: #090a0e;
+      --bg-card-bot: #06070a;
+      --bg-inner: #11131a;
+      --bg-canvas: #000000;
+      --border-hairline: rgba(255, 255, 255, 0.10);
+      --border-subtle: rgba(255, 255, 255, 0.10);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      max-width: 100%;
+    }
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #060a14;
+      background-color: var(--bg-root);
       color: #e2e8f0;
-      overflow-x: hidden;
+      min-height: 100svh;
+      min-height: 100dvh;
     }
     .font-mono-num {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
       font-variant-numeric: tabular-nums;
     }
     .glass-card {
-      background: linear-gradient(180deg, rgba(15, 23, 42, 0.86) 0%, rgba(10, 15, 30, 0.92) 100%);
-      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: linear-gradient(180deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%);
+      border: 1px solid var(--border-hairline);
       box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
     }
-    .nav-tab { transition: all 0.18s ease; }
+    .app-header {
+      background-color: var(--bg-header);
+      border-bottom: 1px solid var(--border-subtle);
+      padding-top: env(safe-area-inset-top);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .app-subheader {
+      background-color: var(--bg-subheader);
+      border-bottom: 1px solid var(--border-subtle);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .app-main, .app-footer {
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .app-footer {
+      padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+    }
+    .modal-backdrop {
+      padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    }
+    .modal-panel {
+      max-height: 90svh;
+      max-height: 90dvh;
+    }
+    html[data-theme="amoled"] .star-bg {
+      background-image: none;
+      background-color: #000000;
+    }
+    html[data-theme="amoled"] .glass-card {
+      box-shadow: none;
+    }
+    html[data-theme="amoled"] [class*="bg-slate-950"],
+    html[data-theme="amoled"] [class*="bg-slate-900"],
+    html[data-theme="amoled"] .bg-\[\#02050d\],
+    html[data-theme="amoled"] .bg-\[\#02040a\],
+    html[data-theme="amoled"] .bg-\[\#030612\] {
+      background-color: var(--bg-inner) !important;
+    }
+    html[data-theme="amoled"] [class*="border-slate-800"],
+    html[data-theme="amoled"] [class*="border-slate-700"] {
+      border-color: var(--border-hairline) !important;
+    }
+    .nav-tab { transition: all 0.18s ease; touch-action: manipulation; }
     .nav-tab.active {
       background: rgba(56, 189, 248, 0.16);
       color: #38bdf8;
       border-color: rgba(56, 189, 248, 0.38);
     }
+    .theme-pill-active {
+      background: rgba(56, 189, 248, 0.18) !important;
+      color: #38bdf8 !important;
+      border-color: rgba(56, 189, 248, 0.45) !important;
+    }
+    .no-scrollbar {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .hero-temp-fluid { font-size: clamp(2.5rem, 11vw, 3.75rem); line-height: 1; }
+    .card-title-fluid { font-size: clamp(0.875rem, 2.6vw, 1rem); }
     .star-bg {
       background-image:
         radial-gradient(1px 1px at 15% 25%, rgba(255,255,255,0.45), transparent),
@@ -45,16 +130,25 @@
     body.night-vision {
       filter: sepia(100%) hue-rotate(-52deg) saturate(480%) brightness(0.72) contrast(1.12);
     }
+    button, a, summary, [role="button"] { touch-action: manipulation; }
+    @media (max-width: 767px) {
+      input, select, textarea { font-size: 16px !important; }
+      .nav-tab { min-height: 44px; padding-left: 0.75rem; padding-right: 0.75rem; }
+      header button, .hourly-mode-btn, .minor-filter-btn, [data-horoscope-sign], [data-lock3d] {
+        min-height: 44px;
+      }
+      #miniWeatherPill { min-height: 36px; }
+    }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #060a14; }
+    ::-webkit-scrollbar-track { background: var(--bg-root); }
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #334155; }
   </style>
 </head>
-<body class="min-h-screen star-bg selection:bg-sky-500/30 selection:text-sky-200">
+<body class="min-h-[100dvh] star-bg selection:bg-sky-500/30 selection:text-sky-200">
 
   <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#060a14]/90 backdrop-blur-md">
+  <header class="sticky top-0 z-40 app-header backdrop-blur-md">
     <div class="max-w-7xl mx-auto px-3 sm:px-6">
       <div class="flex items-center justify-between gap-2 h-14">
         <button id="brandHomeBtn" type="button" class="flex items-center gap-2 text-left group shrink-0">
@@ -94,19 +188,20 @@
 
         <!-- Right Controls -->
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="tempUnitToggleBtn" type="button" title="Toggle Celsius / Fahrenheit" class="px-2 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs font-mono-num text-sky-300 transition-colors">°C</button>
+          <button id="tempUnitToggleBtn" type="button" title="Toggle Celsius / Fahrenheit" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs font-mono-num text-sky-300 transition-colors">°C</button>
           <button id="openLocationBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs text-slate-200 flex items-center gap-1.5 transition-colors">
             <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-400 shrink-0"></i>
-            <span id="navLocationLabel" class="max-w-[100px] sm:max-w-[140px] truncate font-medium">Set Location</span>
+            <span id="navLocationLabel" class="max-w-[84px] sm:max-w-[140px] truncate font-medium">Set Location</span>
           </button>
-          <button id="nightVisionBtn" type="button" title="Toggle Red-Light Night Vision" class="p-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs text-slate-300 flex items-center gap-1 transition-colors">
+          <button id="amoledThemeBtn" type="button" title="Toggle True AMOLED Black Theme" aria-pressed="false" class="px-2 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-[11px] font-semibold text-slate-300 transition-colors">OLED</button>
+          <button id="nightVisionBtn" type="button" title="Toggle Red-Light Night Vision" aria-label="Toggle Red-Light Night Vision" class="p-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs text-slate-300 flex items-center justify-center gap-1 transition-colors">
             <i data-lucide="eye" class="w-3.5 h-3.5 text-rose-400"></i>
           </button>
         </div>
       </div>
 
       <!-- Mobile / Tablet Tabs -->
-      <nav class="flex xl:hidden items-center gap-1 pb-2 overflow-x-auto" aria-label="Mobile views">
+      <nav id="mobileTabNav" class="flex xl:hidden items-center gap-1.5 pb-2 overflow-x-auto no-scrollbar" aria-label="Mobile views">
         <button data-tab="overview" class="nav-tab active px-2.5 py-1.5 rounded-lg border border-transparent text-xs font-medium text-slate-300 shrink-0 flex items-center gap-1">Overview</button>
         <button data-tab="weather" class="nav-tab px-2.5 py-1.5 rounded-lg border border-transparent text-xs font-medium text-slate-300 shrink-0 flex items-center gap-1">Weather &amp; AQI</button>
         <button data-tab="starmap" class="nav-tab px-2.5 py-1.5 rounded-lg border border-transparent text-xs font-medium text-slate-300 shrink-0 flex items-center gap-1">Star Map</button>
@@ -119,19 +214,19 @@
   </header>
 
   <!-- Sub-header: Live Sky Telemetry, Weather Pill & Search -->
-  <div class="border-b border-slate-800/60 bg-slate-950/60">
+  <div class="app-subheader">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <div class="flex items-center gap-1.5">
-          <span id="skyConditionDot" class="w-2 h-2 rounded-full bg-indigo-400"></span>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs min-w-0">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="skyConditionDot" class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>
           <span id="skyConditionLabel" class="font-semibold text-white">Nighttime</span>
           <span class="text-slate-500">·</span>
-          <span id="localClockDisplay" class="font-mono-num text-sky-300">2026-12-03 15:24 UTC</span>
+          <span id="localClockDisplay" class="font-mono-num text-sky-300 truncate">2026-12-03 15:24 UTC</span>
         </div>
-        <button data-jump-tab="weather" type="button" id="miniWeatherPill" class="px-2 py-0.5 rounded-full bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-[11px] text-sky-200 font-mono-num flex items-center gap-1.5 transition-colors">
-          <span id="miniWeatherText">Loading weather…</span>
+        <button data-jump-tab="weather" type="button" id="miniWeatherPill" class="px-2.5 py-1 rounded-full bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-[11px] text-sky-200 font-mono-num flex items-center gap-1.5 transition-colors max-w-full">
+          <span id="miniWeatherText" class="truncate">Loading weather…</span>
         </button>
-        <div class="flex items-center gap-3 text-slate-400 font-mono-num text-[11px]">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-400 font-mono-num text-[11px]">
           <span>Sunrise <strong id="sunriseTime" class="text-slate-200 font-medium">--:--</strong></span>
           <span>Transit <strong id="transitTime" class="text-slate-200 font-medium">--:--</strong></span>
           <span>Sunset <strong id="sunsetTime" class="text-slate-200 font-medium">--:--</strong></span>
@@ -154,7 +249,7 @@
   </div>
 
   <!-- Main Content Area -->
-  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5">
+  <main class="app-main max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-5">
 
     <!-- ==================== VIEW 1: OVERVIEW ==================== -->
     <section id="view-overview" class="space-y-5">
@@ -177,50 +272,50 @@
       <!-- Sun & Moon Row -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div class="flex items-start justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-              <canvas id="sunCanvas" width="76" height="76" class="w-[76px] h-[76px] rounded-full shrink-0 bg-slate-950 border border-amber-500/30"></canvas>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-base font-bold text-white">The Sun</h3>
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <canvas id="sunCanvas" width="76" height="76" class="w-14 h-14 sm:w-[76px] sm:h-[76px] rounded-full shrink-0 bg-slate-950 border border-amber-500/30"></canvas>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <h3 class="card-title-fluid font-bold text-white">The Sun</h3>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">IAU: Ophiuchus</span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30">♐ 10°49′ Sagittarius</span>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">Mag <span class="font-mono-num text-slate-200">-26.77</span> · Apparent Ø <span class="font-mono-num text-slate-200">1,946.5″</span> · Flux <span class="font-mono-num text-amber-300">125 sfu</span></p>
+                <p class="text-xs text-slate-400 mt-1">Mag <span class="font-mono-num text-slate-200">-26.77</span> · Apparent Ø <span class="font-mono-num text-slate-200">1,946.5″</span> · Flux <span class="font-mono-num text-amber-300">125 sfu</span></p>
                 <div id="sunLiveAltAz" class="text-xs font-mono-num text-sky-300 mt-1.5">Alt --° · Az --°</div>
               </div>
             </div>
-            <button data-inspect="Sun" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70 shrink-0">Details</button>
+            <button data-inspect="Sun" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70 shrink-0">Details</button>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-800/80 text-xs">
             <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Right Ascension</div><div class="font-mono-num text-slate-200 mt-0.5">16h 39m 33s</div></div>
             <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Declination</div><div class="font-mono-num text-slate-200 mt-0.5">-22° 09′ 04″</div></div>
             <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Local Status</div><div id="sunStatusBadge" class="font-medium text-slate-200 mt-0.5">--</div></div>
-            <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Action</div><button data-locate="Sun" type="button" class="text-sky-400 hover:text-sky-300 font-medium mt-0.5">Locate in Sky →</button></div>
+            <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Action</div><button data-locate="Sun" type="button" class="text-sky-400 hover:text-sky-300 font-medium mt-0.5 text-left">Locate in Sky →</button></div>
           </div>
         </div>
 
         <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div class="flex items-start justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-              <canvas id="moonCanvas" width="76" height="76" class="w-[76px] h-[76px] rounded-full shrink-0 bg-slate-950 border border-slate-700/80"></canvas>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-base font-bold text-white">The Moon</h3>
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <canvas id="moonCanvas" width="76" height="76" class="w-14 h-14 sm:w-[76px] sm:h-[76px] rounded-full shrink-0 bg-slate-950 border border-slate-700/80"></canvas>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <h3 class="card-title-fluid font-bold text-white">The Moon</h3>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Waning Crescent · 24%</span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30">♎ 02°08′ Libra · Hasta</span>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">Age <span class="font-mono-num text-slate-200">24.37d</span> · Krishna Dashami · Mag <span class="font-mono-num text-slate-200">-8.87</span></p>
+                <p class="text-xs text-slate-400 mt-1">Age <span class="font-mono-num text-slate-200">24.37d</span> · Krishna Dashami · Mag <span class="font-mono-num text-slate-200">-8.87</span></p>
                 <div id="moonLiveAltAz" class="text-xs font-mono-num text-sky-300 mt-1.5">Alt --° · Az --°</div>
               </div>
             </div>
-            <button data-inspect="Moon" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70 shrink-0">Details</button>
+            <button data-inspect="Moon" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70 shrink-0">Details</button>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-800/80 text-xs">
             <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Right Ascension</div><div class="font-mono-num text-slate-200 mt-0.5">12h 28m 10s</div></div>
             <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Declination</div><div class="font-mono-num text-slate-200 mt-0.5">-07° 57′ 32″</div></div>
             <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Apparent Ø</div><div class="font-mono-num text-slate-200 mt-0.5">1,842.8″</div></div>
-            <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Action</div><button data-locate="Moon" type="button" class="text-sky-400 hover:text-sky-300 font-medium mt-0.5">Locate in Sky →</button></div>
+            <div class="bg-slate-950/60 rounded-lg p-2"><div class="text-[10px] text-slate-500 uppercase">Action</div><button data-locate="Moon" type="button" class="text-sky-400 hover:text-sky-300 font-medium mt-0.5 text-left">Locate in Sky →</button></div>
           </div>
         </div>
       </div>
@@ -343,34 +438,34 @@
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/30">SkyIndex Live Engine</span>
                 <span id="weatherSourceBadge" class="text-[11px] text-slate-300 font-mono-num">Open-Meteo · Best Match</span>
               </div>
-              <div class="flex items-baseline gap-4 mt-1">
-                <div id="weatherHeroTemp" class="text-5xl sm:text-6xl font-bold text-white font-mono-num tracking-tight">--°</div>
-                <div>
-                  <div id="weatherHeroCond" class="text-lg font-semibold text-sky-200">Fetching live weather…</div>
+              <div class="flex items-baseline gap-4 mt-1 flex-wrap">
+                <div id="weatherHeroTemp" class="hero-temp-fluid font-bold text-white font-mono-num tracking-tight">--°</div>
+                <div class="min-w-0">
+                  <div id="weatherHeroCond" class="text-base sm:text-lg font-semibold text-sky-200">Fetching live weather…</div>
                   <div id="weatherHeroSub" class="text-xs text-slate-300 mt-0.5">Feels like --° · H --° / L --°</div>
                 </div>
               </div>
             </div>
 
             <!-- Controls + Stargazing Index -->
-            <div class="flex flex-col sm:items-end gap-2.5">
+            <div class="flex flex-col sm:items-end gap-2.5 w-full md:w-auto">
               <div class="flex flex-wrap items-center gap-2">
-                <select id="weatherModelSelect" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                <select id="weatherModelSelect" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
                   <option value="best_match" selected>Best Match (Auto)</option>
                   <option value="ecmwf_ifs025">ECMWF IFS</option>
                   <option value="gfs_seamless">NOAA GFS</option>
                   <option value="icon_seamless">DWD ICON</option>
                 </select>
-                <button id="refreshWeatherBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex items-center gap-1">
+                <button id="refreshWeatherBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex items-center gap-1 shrink-0">
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
                 </button>
               </div>
-              <div class="px-3.5 py-2 rounded-xl bg-slate-950/75 border border-slate-700/70 flex items-center gap-3">
-                <div>
+              <div class="px-3.5 py-2.5 rounded-xl bg-slate-950/75 border border-slate-700/70 flex items-center justify-between sm:justify-start gap-3">
+                <div class="shrink-0">
                   <div class="text-[10px] uppercase tracking-wider text-slate-400">Stargazing Sky Index</div>
-                  <div id="stargazingScoreLabel" class="text-sm font-bold text-emerald-300">-- / 100</div>
+                  <div id="stargazingScoreLabel" class="text-sm font-bold text-emerald-300 font-mono-num">-- / 100</div>
                 </div>
-                <div id="stargazingSummary" class="text-[11px] text-slate-300 max-w-[180px] leading-tight">Evaluating cloud cover, humidity &amp; moonlight…</div>
+                <div id="stargazingSummary" class="text-[11px] text-slate-300 sm:max-w-[180px] leading-tight">Evaluating cloud cover, humidity &amp; moonlight…</div>
               </div>
             </div>
           </div>
@@ -390,7 +485,7 @@
               <h2 class="text-sm font-semibold text-white">Next 24 Hours Forecast</h2>
               <p class="text-xs text-slate-400">Switch curves for Temperature, Cloud Cover (astronomy seeing), Rain %, Wind &amp; UV.</p>
             </div>
-            <div class="inline-flex rounded-lg bg-slate-950 p-1 border border-slate-800 gap-0.5">
+            <div class="inline-flex flex-wrap rounded-lg bg-slate-950 p-1 border border-slate-800 gap-0.5 max-w-full">
               <button data-hourly-mode="temp" class="hourly-mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500/20 text-sky-300">Temp</button>
               <button data-hourly-mode="cloud" class="hourly-mode-btn px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-white">Clouds</button>
               <button data-hourly-mode="rain" class="hourly-mode-btn px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-white">Rain %</button>
@@ -399,9 +494,9 @@
             </div>
           </div>
           <div class="bg-slate-950/75 rounded-xl border border-slate-800/80 p-3">
-            <canvas id="hourlyWeatherCanvas" class="w-full h-52 block"></canvas>
+            <canvas id="hourlyWeatherCanvas" class="w-full h-48 sm:h-52 block"></canvas>
           </div>
-          <div id="hourlyStrip" class="flex gap-2 overflow-x-auto pb-1"></div>
+          <div id="hourlyStrip" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
         </div>
 
         <!-- CAMS Air Quality & Pollutants -->
@@ -481,8 +576,8 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
           <div class="lg:col-span-3 flex flex-col gap-3">
-            <div class="relative rounded-2xl overflow-hidden bg-[#02050d] border border-slate-800/90 aspect-square max-h-[620px] w-full flex items-center justify-center">
-              <canvas id="starMapCanvas" class="w-full h-full cursor-crosshair block"></canvas>
+            <div class="relative rounded-2xl overflow-hidden bg-[#02050d] border border-slate-800/90 aspect-square max-h-[min(620px,68svh)] w-full flex items-center justify-center">
+              <canvas id="starMapCanvas" class="w-full h-full cursor-crosshair block touch-manipulation"></canvas>
               <div id="starMapHoverTip" class="hidden pointer-events-none absolute top-3 left-3 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-slate-700/80 text-xs text-slate-200 shadow-lg"></div>
             </div>
             <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
@@ -539,11 +634,11 @@
             <div id="solarDateReadout" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono-num text-xs text-amber-300">2026-12-03</div>
           </div>
         </div>
-        <div id="solar3dContainer" class="relative w-full h-[460px] sm:h-[540px] rounded-2xl overflow-hidden bg-[#02040a] border border-slate-800/90">
-          <div class="absolute top-3 left-3 z-10 px-3 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800/90 text-xs text-slate-300 backdrop-blur-sm">
+        <div id="solar3dContainer" class="relative w-full h-[360px] sm:h-[520px] max-h-[70svh] rounded-2xl overflow-hidden bg-[#02040a] border border-slate-800/90 touch-none">
+          <div class="absolute top-3 left-3 z-10 px-3 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800/90 text-xs text-slate-300 backdrop-blur-sm max-w-[calc(100%-1.5rem)] truncate">
             Camera locked to: <strong id="solarLockedLabel" class="text-sky-300">Sun (Overview)</strong>
           </div>
-          <div class="absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center gap-1.5" id="solarBodyPills"></div>
+          <div class="absolute bottom-3 left-3 right-3 z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="solarBodyPills"></div>
         </div>
       </div>
     </section>
@@ -835,7 +930,7 @@
             <div><h3 class="text-sm font-semibold text-white">Live Planetary Transit Wheel</h3><p id="wheelSystemSubtitle" class="text-xs text-slate-400">Western Tropical · 0° Aries Reference</p></div>
             <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer"><input id="toggleAspectChords" type="checkbox" checked class="accent-purple-400 rounded" /><span>Aspect Lines</span></label>
           </div>
-          <div class="relative rounded-2xl bg-[#030612] border border-slate-800/80 aspect-square max-h-[460px] w-full flex items-center justify-center p-2">
+          <div class="relative rounded-2xl bg-[#030612] border border-slate-800/80 aspect-square max-h-[min(440px,62svh)] w-full flex items-center justify-center p-2">
             <canvas id="astroWheelCanvas" class="w-full h-full block"></canvas>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-400">
@@ -884,9 +979,9 @@
             <h3 class="text-sm font-semibold text-white">Personal Natal Sign, Chinese Zodiac &amp; Numerology</h3>
             <p class="text-xs text-slate-400">Enter any birth date to compute Western Sign, Vedic Sidereal Rashi, Chinese Animal, Life Path &amp; today's transit aspect.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <input id="birthDateInput" type="date" value="1998-07-15" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono-num text-white focus:outline-none focus:border-purple-400" />
-            <button id="calcBirthBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-slate-950 font-semibold text-xs">Calculate Profile</button>
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input id="birthDateInput" type="date" value="1998-07-15" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono-num text-white focus:outline-none focus:border-purple-400" />
+            <button id="calcBirthBtn" type="button" class="px-3.5 py-2 rounded-lg bg-purple-500 hover:bg-purple-400 text-slate-950 font-semibold text-xs shrink-0">Calculate Profile</button>
           </div>
           <div id="birthResultGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
           <div id="birthTransitNote" class="p-3 rounded-xl bg-slate-950/70 border border-purple-500/30 text-xs text-slate-200 leading-relaxed"></div>
@@ -929,14 +1024,14 @@
     </section>
   </main>
 
-  <footer class="max-w-7xl mx-auto px-3 sm:px-6 py-6 mt-4 border-t border-slate-800/60 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+  <footer class="app-footer max-w-7xl mx-auto px-3 sm:px-6 pt-6 mt-4 border-t border-slate-800/60 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
     <div>Grounded in TheSkyLive, Open-Meteo Forecast &amp; CAMS AQI, NOAA SWPC, NASA Eclipses/JPL &amp; DivyaPanchang</div>
-    <div class="font-mono-num text-[11px]">Epoch: 2026-12-03</div>
+    <div class="font-mono-num text-[11px] shrink-0">Epoch: 2026-12-03</div>
   </footer>
 
   <!-- ==================== LOCATION MODAL (WITH LIVE CITY SEARCH + GPS) ==================== -->
-  <div id="locationModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card rounded-2xl w-full max-w-md p-5 space-y-3.5 max-h-[92vh] overflow-y-auto">
+  <div id="locationModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center modal-backdrop">
+    <div class="glass-card rounded-2xl w-full max-w-md p-5 space-y-3.5 modal-panel overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-bold text-white flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-sky-400"></i> Where do you observe from?</h3>
         <button id="closeLocationModal" type="button" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -985,8 +1080,8 @@
   </div>
 
   <!-- ==================== OBJECT DETAIL MODAL ==================== -->
-  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card rounded-2xl w-full max-w-md p-5 space-y-4">
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center modal-backdrop">
+    <div class="glass-card rounded-2xl w-full max-w-md p-5 space-y-4 modal-panel overflow-y-auto">
       <div class="flex items-start justify-between gap-3">
         <div><span id="detailCategoryBadge" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 uppercase">Planet</span><h3 id="detailTitle" class="text-lg font-bold text-white mt-1.5">Jupiter</h3></div>
         <button id="closeDetailModal" type="button" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -1374,6 +1469,7 @@
       minorFilter: 'all',
       minorSort: 'mag',
       nightVision: false,
+      amoledBlack: false,
       zodiacSystem: 'tropical',
       selectedHoroscopeSign: 'Sagittarius',
       solarInit: false,
@@ -1382,6 +1478,33 @@
       solarSimDays: 0,
       solarLockedBody: 'Sun'
     };
+
+    try {
+      const savedTheme = localStorage.getItem('theskylive_amoled_v1');
+      if (savedTheme === '1') {
+        state.amoledBlack = true;
+        document.documentElement.dataset.theme = 'amoled';
+      }
+    } catch (_) {}
+
+    function applyThemeMode(enabled) {
+      state.amoledBlack = !!enabled;
+      if (state.amoledBlack) document.documentElement.dataset.theme = 'amoled';
+      else delete document.documentElement.dataset.theme;
+      try { localStorage.setItem('theskylive_amoled_v1', state.amoledBlack ? '1' : '0'); } catch (_) {}
+      const btn = document.getElementById('amoledThemeBtn');
+      if (btn) {
+        btn.classList.toggle('theme-pill-active', state.amoledBlack);
+        btn.setAttribute('aria-pressed', state.amoledBlack ? 'true' : 'false');
+      }
+      drawApparentSizes();
+      drawJupiterMoons();
+      drawSaturnMoons();
+      if (state.activeTab === 'starmap') renderStarMap();
+      if (state.activeTab === 'weather') renderWeatherUI();
+      if (state.activeTab === 'spacetools') { renderIssMap(); updateTelescopeSimulator(); }
+      if (state.activeTab === 'astrology') drawAstrologyWheel();
+    }
 
     try {
       const saved = localStorage.getItem('theskylive_location_v1');
@@ -1579,16 +1702,16 @@
         const widthPct = Math.max(8, ((mx - mn) / span) * 100);
         const dayName = i === 0 ? 'Today' : new Date(dtStr + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
         return `
-          <div class="grid grid-cols-12 items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-950/60 border border-slate-800/70 text-xs">
-            <div class="col-span-3 font-medium text-slate-200 truncate">${dayName}</div>
-            <div class="col-span-2 flex items-center gap-1 text-[11px] text-sky-300"><span>${cIcon}</span><span class="font-mono-num">${d.precipitation_probability_max?.[i] ?? 0}%</span></div>
-            <div class="col-span-1 text-right font-mono-num text-slate-400">${fmtTemp(mn)}</div>
-            <div class="col-span-4 px-1">
+          <div class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-950/60 border border-slate-800/70 text-xs">
+            <div class="w-[84px] sm:w-28 font-medium text-slate-200 truncate shrink-0">${dayName}</div>
+            <div class="w-[46px] sm:w-14 flex items-center gap-1 text-[11px] text-sky-300 shrink-0"><span>${cIcon}</span><span class="font-mono-num">${d.precipitation_probability_max?.[i] ?? 0}%</span></div>
+            <div class="w-[38px] text-right font-mono-num text-slate-400 shrink-0">${fmtTemp(mn)}</div>
+            <div class="flex-1 min-w-[44px] px-1">
               <div class="relative h-1.5 rounded-full bg-slate-800 overflow-hidden">
                 <div class="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-sky-400 via-amber-400 to-orange-500" style="left:${leftPct}%;width:${widthPct}%"></div>
               </div>
             </div>
-            <div class="col-span-2 text-right font-mono-num font-semibold text-white">${fmtTemp(mx)}</div>
+            <div class="w-[40px] text-right font-mono-num font-semibold text-white shrink-0">${fmtTemp(mx)}</div>
           </div>
         `;
       }).join('');
@@ -1619,11 +1742,18 @@
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      canvas.width = rect.width; canvas.height = rect.height;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
       const g = ctx.createLinearGradient(0, 0, rect.width, rect.height);
-      if (isDay) { g.addColorStop(0, '#0c4a6e'); g.addColorStop(1, '#1e3a8a'); }
-      else { g.addColorStop(0, '#090d1f'); g.addColorStop(1, '#1e1b4b'); }
+      if (state.amoledBlack) {
+        if (isDay) { g.addColorStop(0, '#041424'); g.addColorStop(1, '#091b3a'); }
+        else { g.addColorStop(0, '#000000'); g.addColorStop(1, '#0a0b14'); }
+      } else {
+        if (isDay) { g.addColorStop(0, '#0c4a6e'); g.addColorStop(1, '#1e3a8a'); }
+        else { g.addColorStop(0, '#090d1f'); g.addColorStop(1, '#1e1b4b'); }
+      }
       ctx.fillStyle = g; ctx.fillRect(0, 0, rect.width, rect.height);
       for (let i = 0; i < 45; i++) {
         ctx.fillStyle = `rgba(255,255,255,${isDay ? 0.08 : 0.35})`;
@@ -1637,7 +1767,7 @@
       if (!canvas || !wData?.hourly) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
@@ -1690,7 +1820,7 @@
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
@@ -1746,7 +1876,7 @@
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
@@ -1755,7 +1885,7 @@
       const toX = lon => ((lon + 180) / 360) * w;
       const toY = lat => ((90 - lat) / 180) * h;
 
-      ctx.fillStyle = '#040a18'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = state.amoledBlack ? '#000000' : '#040a18'; ctx.fillRect(0, 0, w, h);
       // Lat/Lon grid
       ctx.strokeStyle = 'rgba(56,189,248,0.12)'; ctx.lineWidth = 1;
       for (let lon = -150; lon <= 150; lon += 30) { ctx.beginPath(); ctx.moveTo(toX(lon), 0); ctx.lineTo(toX(lon), h); ctx.stroke(); }
@@ -1842,7 +1972,7 @@
       ctx.clearRect(0, 0, w, h);
       ctx.save();
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = '#030712'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = state.amoledBlack ? '#000000' : '#030712'; ctx.fillRect(0, 0, w, h);
 
       // Background stars
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
@@ -1983,7 +2113,7 @@
     function drawApparentSizes() {
       const canvas = document.getElementById('apparentSizesCanvas'), rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
       const w = rect.width, h = rect.height, maxR = Math.min(34, w / 16), step = w / PLANETS.length;
@@ -2006,7 +2136,7 @@
     function drawJupiterMoons() {
       const canvas = document.getElementById('jupiterMoonsCanvas'), rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
       const w = rect.width, h = rect.height, cx = w / 2, cy = h / 2, jr = 15;
@@ -2043,7 +2173,7 @@
     function drawSaturnMoons() {
       const canvas = document.getElementById('saturnMoonsCanvas'), rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
       const w = rect.width, h = rect.height;
@@ -2074,7 +2204,7 @@
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
       const w = rect.width, h = rect.height, cx = w / 2, cy = h / 2, radius = Math.min(w, h) * 0.44;
@@ -2088,6 +2218,7 @@
       const sunPos = equatorialToHorizontal(SUN_MOON.Sun.ra, SUN_MOON.Sun.dec, loc.lat, loc.lon, utcMs);
       const skyGrad = ctx.createRadialGradient(cx, cy, radius * 0.05, cx, cy, radius);
       if (sunPos.alt > 0) { skyGrad.addColorStop(0, '#0c274d'); skyGrad.addColorStop(1, '#1e3a5f'); }
+      else if (state.amoledBlack) { skyGrad.addColorStop(0, '#000000'); skyGrad.addColorStop(1, '#060911'); }
       else { skyGrad.addColorStop(0, '#030712'); skyGrad.addColorStop(1, '#0b152a'); }
 
       ctx.clearRect(0, 0, w, h);
@@ -2192,12 +2323,44 @@
         solarScene.add(group); solarBodies[b.name] = { mesh: group, radius: b.r, period: b.period, angle0: b.angle0 };
       });
       document.getElementById('solarBodyPills').innerHTML = ['Sun', ...bodies3D.map(b => b.name)].map(name =>
-        `<button type="button" data-lock3d="${name}" class="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-sky-500/20 border border-slate-700/80 text-[11px] font-medium text-slate-200 backdrop-blur-sm">${name}</button>`
+        `<button type="button" data-lock3d="${name}" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-sky-500/20 border border-slate-700/80 text-[11px] font-medium text-slate-200 backdrop-blur-sm">${name}</button>`
       ).join('');
       const dom = solarRenderer.domElement;
-      dom.addEventListener('pointerdown', e => { isDragging3D = true; lastMouse = { x: e.clientX, y: e.clientY }; });
-      window.addEventListener('pointerup', () => { isDragging3D = false; });
-      dom.addEventListener('pointermove', e => { if (!isDragging3D) return; camTheta -= (e.clientX - lastMouse.x)*0.007; camPhi = Math.max(0.15, Math.min(Math.PI-0.15, camPhi - (e.clientY - lastMouse.y)*0.007)); lastMouse = { x: e.clientX, y: e.clientY }; });
+      dom.style.touchAction = 'none';
+      const activePointers = new Map();
+      let lastPinchDist = null;
+      dom.addEventListener('pointerdown', e => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+          isDragging3D = true;
+          lastMouse = { x: e.clientX, y: e.clientY };
+        } else if (activePointers.size === 2) {
+          isDragging3D = false;
+          const pts = [...activePointers.values()];
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      });
+      const releasePtr = e => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) lastPinchDist = null;
+        if (activePointers.size === 0) isDragging3D = false;
+      };
+      window.addEventListener('pointerup', releasePtr);
+      window.addEventListener('pointercancel', releasePtr);
+      dom.addEventListener('pointermove', e => {
+        if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) {
+          const pts = [...activePointers.values()];
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist && dist > 0) camDist = Math.max(8, Math.min(160, camDist * (lastPinchDist / dist)));
+          lastPinchDist = dist;
+          return;
+        }
+        if (!isDragging3D) return;
+        camTheta -= (e.clientX - lastMouse.x)*0.007;
+        camPhi = Math.max(0.15, Math.min(Math.PI-0.15, camPhi - (e.clientY - lastMouse.y)*0.007));
+        lastMouse = { x: e.clientX, y: e.clientY };
+      });
       dom.addEventListener('wheel', e => { e.preventDefault(); camDist = Math.max(8, Math.min(160, camDist + e.deltaY * 0.05)); }, { passive: false });
       state.solarInit = true;
       let lastFrame = performance.now();
@@ -2264,7 +2427,7 @@
     function drawAstrologyWheel() {
       const canvas = document.getElementById('astroWheelCanvas'); if (!canvas) return;
       const rect = canvas.getBoundingClientRect(); if (!rect.width || !rect.height) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
       const w = rect.width, h = rect.height, cx = w / 2, cy = h / 2, outerR = Math.min(w, h) * 0.46;
@@ -2291,7 +2454,7 @@
       ASTRO_BODIES.map(b => ({ b, lon: getBodyLon(b) })).sort((a, b) => a.lon - b.lon).forEach(item => {
         let plotLon = item.lon; if (Math.abs(plotLon - lastLon) < 7) plotLon = lastLon + 7; lastLon = plotLon;
         const pt = lonToXY(plotLon, planetR);
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2); ctx.fillStyle = '#090e1d'; ctx.fill();
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2); ctx.fillStyle = state.amoledBlack ? '#000000' : '#090e1d'; ctx.fill();
         ctx.strokeStyle = item.b.retro ? '#fb7185' : item.b.color; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.fillStyle = item.b.color; ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(item.b.glyph, pt.x, pt.y + 0.5);
       });
@@ -2395,6 +2558,10 @@
         document.getElementById(`view-${id}`).classList.toggle('hidden', id !== tabId);
       });
       document.querySelectorAll('[data-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
+      const mobileActive = document.querySelector(`#mobileTabNav [data-tab="${tabId}"]`);
+      if (mobileActive && typeof mobileActive.scrollIntoView === 'function') {
+        mobileActive.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
       if (tabId === 'starmap') requestAnimationFrame(() => renderStarMap());
       else if (tabId === 'solar3d') requestAnimationFrame(() => { init3DSolarSystem(); resize3DSolarSystem(); });
       else if (tabId === 'astrology') requestAnimationFrame(() => drawAstrologyWheel());
@@ -2515,6 +2682,7 @@
       });
 
       document.getElementById('nightVisionBtn').addEventListener('click', () => { state.nightVision = !state.nightVision; document.body.classList.toggle('night-vision', state.nightVision); });
+      document.getElementById('amoledThemeBtn').addEventListener('click', () => applyThemeMode(!state.amoledBlack));
 
       // Astrology System Toggle
       const tropBtn = document.getElementById('zodiacTropicalBtn'), sidBtn = document.getElementById('zodiacSiderealBtn');
@@ -2660,17 +2828,34 @@
       }));
       document.getElementById('minorSortSelect').addEventListener('change', e => { state.minorSort = e.target.value; renderCatalogAndEclipses(); });
 
-      window.addEventListener('resize', () => {
+      const handleResponsiveRedraw = () => {
         drawApparentSizes(); drawJupiterMoons(); drawSaturnMoons();
         if (state.activeTab === 'starmap') renderStarMap();
         if (state.activeTab === 'solar3d') resize3DSolarSystem();
         if (state.activeTab === 'astrology') drawAstrologyWheel();
         if (state.activeTab === 'weather') renderWeatherUI();
         if (state.activeTab === 'spacetools') renderIssMap();
-      });
+      };
+      window.addEventListener('resize', handleResponsiveRedraw);
+      if (typeof ResizeObserver !== 'undefined') {
+        let roTimer = null;
+        const ro = new ResizeObserver(() => {
+          if (roTimer) cancelAnimationFrame(roTimer);
+          roTimer = requestAnimationFrame(handleResponsiveRedraw);
+        });
+        ['apparentSizesCanvas','jupiterMoonsCanvas','saturnMoonsCanvas','hourlyWeatherCanvas','sunArcCanvas','issMapCanvas','starMapCanvas','astroWheelCanvas','solar3dContainer','weatherHeroCanvas'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) ro.observe(el);
+        });
+      }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      const amoledBtn = document.getElementById('amoledThemeBtn');
+      if (amoledBtn) {
+        amoledBtn.classList.toggle('theme-pill-active', state.amoledBlack);
+        amoledBtn.setAttribute('aria-pressed', state.amoledBlack ? 'true' : 'false');
+      }
       renderHighlights();
       renderStarQuickLocate();
       renderDeepSpaceProbes();

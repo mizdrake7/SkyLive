@@ -2,12 +2,16 @@ package com.skylive.app.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.view.Choreographer;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 
 import com.skylive.app.model.SkyCatalog;
@@ -19,8 +23,8 @@ import java.util.TimeZone;
 
 /**
  * Pure-SDK interactive 3D-projected Solar System viewer.
- * Supports touch-drag orbital camera rotation, zoom controls, variable simulation speed,
- * Saturn's ring plane, and per-planet camera lock without external 3D/WebGL libraries.
+ * Zero allocations in onDraw()/doFrame() via pre-allocated arrays and Matrix-transformed unit shaders.
+ * Supports drag-orbit, pinch-to-zoom, camera lock, and true AMOLED Black backgrounds.
  */
 public final class SolarSystemView extends View implements Choreographer.FrameCallback {
 
@@ -59,9 +63,14 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
             new Body3D("Neptune", 52.0f, 1.15f, 0xFF60A5FA, 60190.0, 0.03, false)
     };
 
+    private static final int TOTAL_BODIES = BODIES.length + 1;
+
     private final SkyTheme theme;
+    private final float d;
     private OnDateUpdateListener dateListener;
     private final SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+    private final Date scratchDate = new Date();
+    private long lastDateDayBucket = Long.MIN_VALUE;
 
     private boolean active = false;
     private boolean playing = true;
@@ -76,32 +85,81 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
     private float lastTouchY;
     private long lastFrameNs;
 
+    private final ScaleGestureDetector scaleDetector;
+
+    // Pre-allocated draw state (zero allocations in onDraw)
     private final Paint orbitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bodyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path orbitPath = new Path();
+    private final RectF saturnRect = new RectF();
+    private final Matrix shaderMatrix = new Matrix();
+
+    private final RadialGradient[] bodyUnitShaders = new RadialGradient[TOTAL_BODIES];
+    private final String[] namesArr = new String[TOTAL_BODIES];
+    private final float[] pxArr = new float[TOTAL_BODIES];
+    private final float[] pyArr = new float[TOTAL_BODIES];
+    private final float[] prArr = new float[TOTAL_BODIES];
+    private final double[] depthArr = new double[TOTAL_BODIES];
+    private final boolean[] ringArr = new boolean[TOTAL_BODIES];
+    private final int[] orderArr = new int[TOTAL_BODIES];
 
     public SolarSystemView(Context context, SkyTheme theme) {
         super(context);
         this.theme = theme;
+        this.d = context.getResources().getDisplayMetrics().density;
         isoFmt.setTimeZone(TimeZone.getTimeZone("UTC"));
-        float d = context.getResources().getDisplayMetrics().density;
 
         orbitPaint.setStyle(Paint.Style.STROKE);
         orbitPaint.setStrokeWidth(1f * d);
-        orbitPaint.setColor(theme.tintColor(0x55334155));
+        orbitPaint.setColor(theme.tintColor(theme.amoledBlack ? 0x44334155 : 0x55334155));
 
         ringPaint.setStyle(Paint.Style.STROKE);
         ringPaint.setStrokeWidth(2.4f * d);
         ringPaint.setColor(theme.tintColor(0xAAFDE68A));
 
-        labelPaint.setColor(theme.textSecondary);
+        labelPaint.setColor(theme.spaceTextPrimary);
         labelPaint.setTextSize(10.5f * d);
+        labelPaint.setTypeface(Typeface.DEFAULT_BOLD);
         labelPaint.setTextAlign(Paint.Align.CENTER);
 
         starPaint.setColor(theme.tintColor(0x44FFFFFF));
+
+        // Pre-build unit-radius RadialGradients (scaled/translated via Matrix in onDraw)
+        int sunCore = theme.tintColor(0xFFFFFBEB);
+        int sunMid = theme.tintColor(0xFFFBBF24);
+        int sunEdge = theme.tintColor(0x00F59E0B);
+        namesArr[0] = "Sun";
+        ringArr[0] = false;
+        bodyUnitShaders[0] = new RadialGradient(
+                0f, 0f, 1.4f,
+                new int[]{sunCore, sunMid, sunEdge},
+                new float[]{0f, 0.7f, 1f}, Shader.TileMode.CLAMP);
+
+        int white = theme.tintColor(0xFFFFFFFF);
+        int shadow = theme.tintColor(0xFF0F172A);
+        for (int i = 0; i < BODIES.length; i++) {
+            Body3D b = BODIES[i];
+            int idx = i + 1;
+            namesArr[idx] = b.name;
+            ringArr[idx] = b.hasRings;
+            bodyUnitShaders[idx] = new RadialGradient(
+                    -0.3f, -0.3f, 1.25f,
+                    new int[]{white, theme.tintColor(b.color), shadow},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        }
+
+        scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(ScaleGestureDetector detector) {
+                double factor = 1.0 / Math.max(0.5, Math.min(2.0, detector.getScaleFactor()));
+                camDist = Math.max(10.0, Math.min(160.0, camDist * factor));
+                postInvalidateOnAnimation();
+                return true;
+            }
+        });
     }
 
     public void setDateListener(OnDateUpdateListener listener) {
@@ -122,13 +180,13 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
 
     public void zoomBy(double factor) {
         camDist = Math.max(10.0, Math.min(160.0, camDist * factor));
-        invalidate();
+        postInvalidateOnAnimation();
     }
 
     public void lockBody(String bodyName) {
         this.lockedBody = bodyName != null ? bodyName : "Sun";
         this.camDist = "Sun".equals(this.lockedBody) ? 62.0 : 16.0;
-        invalidate();
+        postInvalidateOnAnimation();
     }
 
     public String getLockedBody() {
@@ -144,6 +202,14 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
             this.active = false;
             Choreographer.getInstance().removeFrameCallback(this);
         }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int desiredH = Math.round(380f * d);
+        setMeasuredDimension(
+                resolveSize(Math.round(340f * d), widthMeasureSpec),
+                resolveSize(desiredH, heightMeasureSpec));
     }
 
     @Override
@@ -166,8 +232,13 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
         if (playing) {
             simDays += dtSec * daysPerSec;
             if (dateListener != null) {
-                long ms = SkyCatalog.BASE_UTC_MS + Math.round(simDays * 86400000.0);
-                dateListener.onDateUpdated(isoFmt.format(new Date(ms)));
+                long ms = System.currentTimeMillis() + Math.round(simDays * 86400000.0);
+                long bucket = ms / 86400000L;
+                if (bucket != lastDateDayBucket) {
+                    lastDateDayBucket = bucket;
+                    scratchDate.setTime(ms);
+                    dateListener.onDateUpdated(isoFmt.format(scratchDate));
+                }
             }
         }
         invalidate();
@@ -176,6 +247,7 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        scaleDetector.onTouchEvent(event);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -183,13 +255,19 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
                 lastTouchY = event.getY();
                 return true;
             case MotionEvent.ACTION_MOVE:
-                float dx = event.getX() - lastTouchX;
-                float dy = event.getY() - lastTouchY;
-                camTheta -= dx * 0.007;
-                camPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camPhi - dy * 0.007));
+                if (!scaleDetector.isInProgress() && event.getPointerCount() == 1) {
+                    float dx = event.getX() - lastTouchX;
+                    float dy = event.getY() - lastTouchY;
+                    camTheta -= dx * 0.007;
+                    camPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camPhi - dy * 0.007));
+                }
                 lastTouchX = event.getX();
                 lastTouchY = event.getY();
-                invalidate();
+                postInvalidateOnAnimation();
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 return true;
             default:
                 return super.onTouchEvent(event);
@@ -202,19 +280,17 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
         float h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float d = getResources().getDisplayMetrics().density;
-        canvas.drawColor(theme.tintColor(0xFF02040A));
+        canvas.drawColor(theme.bgCanvas);
 
-        // Background starfield
         for (int i = 0; i < 65; i++) {
             float sx = (i * 137) % w;
             float sy = (i * 89) % h;
             canvas.drawCircle(sx, sy, (i % 2 == 0 ? 1.1f : 0.7f) * d, starPaint);
         }
 
-        // Compute target center in 3D world space
         double targetX = 0.0, targetZ = 0.0;
-        for (Body3D b : BODIES) {
+        for (int i = 0; i < BODIES.length; i++) {
+            Body3D b = BODIES[i];
             if (b.name.equals(lockedBody)) {
                 double ang = b.angle0 + (simDays / b.periodDays) * Math.PI * 2.0;
                 targetX = Math.cos(ang) * b.orbitR;
@@ -227,15 +303,12 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
         double camY = camDist * Math.cos(camPhi);
         double camZ = targetZ + camDist * Math.sin(camPhi) * Math.sin(camTheta);
 
-        // Camera basis vectors looking at (targetX, 0, targetZ)
         double fx = targetX - camX, fy = -camY, fz = targetZ - camZ;
         double fLen = Math.sqrt(fx * fx + fy * fy + fz * fz);
         fx /= fLen; fy /= fLen; fz /= fLen;
-        // right = normalize(forward x up(0,1,0))
         double rx = -fz, ry = 0.0, rz = fx;
         double rLen = Math.max(1e-6, Math.sqrt(rx * rx + rz * rz));
         rx /= rLen; rz /= rLen;
-        // up = right x forward
         double ux = ry * fz - rz * fy;
         double uy = rz * fx - rx * fz;
         double uz = rx * fy - ry * fx;
@@ -244,9 +317,9 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
         float cx = w * 0.5f;
         float cy = h * 0.5f;
 
-        // Draw orbital ellipses
-        for (Body3D b : BODIES) {
-            orbitPath.reset();
+        for (int bi = 0; bi < BODIES.length; bi++) {
+            Body3D b = BODIES[bi];
+            orbitPath.rewind();
             boolean started = false;
             for (int i = 0; i <= 72; i++) {
                 double a = (i / 72.0) * Math.PI * 2.0;
@@ -270,78 +343,69 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
             canvas.drawPath(orbitPath, orbitPaint);
         }
 
-        // Depth-sort Sun + 8 planets back-to-front
-        int total = BODIES.length + 1;
-        String[] names = new String[total];
-        float[] pxArr = new float[total];
-        float[] pyArr = new float[total];
-        float[] prArr = new float[total];
-        double[] depthArr = new double[total];
-        int[] colArr = new int[total];
-        boolean[] ringArr = new boolean[total];
-
-        for (int idx = 0; idx < total; idx++) {
+        for (int idx = 0; idx < TOTAL_BODIES; idx++) {
             double wx = 0.0, wz = 0.0;
             float size = 3.2f;
-            int col = 0xFFFBBF24;
-            String name = "Sun";
-            boolean rings = false;
             if (idx > 0) {
                 Body3D b = BODIES[idx - 1];
                 double ang = b.angle0 + (simDays / b.periodDays) * Math.PI * 2.0;
                 wx = Math.cos(ang) * b.orbitR;
                 wz = Math.sin(ang) * b.orbitR;
                 size = b.size;
-                col = b.color;
-                name = b.name;
-                rings = b.hasRings;
             }
             double vx = wx - camX, vy = -camY, vz = wz - camZ;
             double depth = vx * fx + vy * fy + vz * fz;
-            names[idx] = name;
             depthArr[idx] = depth;
-            colArr[idx] = col;
-            ringArr[idx] = rings;
+            orderArr[idx] = idx;
             if (depth > 0.5) {
                 pxArr[idx] = cx + (float) (((vx * rx + vy * ry + vz * rz) / depth) * focal);
                 pyArr[idx] = cy - (float) (((vx * ux + vy * uy + vz * uz) / depth) * focal);
-                prArr[idx] = Math.max(2.5f * d, (float) ((size / depth) * focal));
+                prArr[idx] = Math.max(2.6f * d, (float) ((size / depth) * focal));
             }
         }
 
-        // Simple insertion sort by descending depth
-        Integer[] order = new Integer[total];
-        for (int i = 0; i < total; i++) order[i] = i;
-        java.util.Arrays.sort(order, (a, b) -> Double.compare(depthArr[b], depthArr[a]));
+        // Insertion sort descending by depth (zero allocations)
+        for (int i = 1; i < TOTAL_BODIES; i++) {
+            int key = orderArr[i];
+            double keyDepth = depthArr[key];
+            int j = i - 1;
+            while (j >= 0 && depthArr[orderArr[j]] < keyDepth) {
+                orderArr[j + 1] = orderArr[j];
+                j--;
+            }
+            orderArr[j + 1] = key;
+        }
 
-        for (int idx : order) {
+        for (int i = 0; i < TOTAL_BODIES; i++) {
+            int idx = orderArr[i];
             if (depthArr[idx] <= 0.5) continue;
             float px = pxArr[idx];
             float py = pyArr[idx];
             float r = prArr[idx];
-            int c = theme.tintColor(colArr[idx]);
 
-            if ("Sun".equals(names[idx])) {
-                bodyPaint.setShader(new RadialGradient(px, py, r * 1.4f,
-                        new int[]{theme.tintColor(0xFFFFFBEB), c, theme.tintColor(0x00F59E0B)},
-                        new float[]{0f, 0.7f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawCircle(px, py, r * 1.35f, bodyPaint);
-                bodyPaint.setShader(null);
-            } else {
-                if (ringArr[idx]) {
-                    canvas.save();
-                    canvas.translate(px, py);
-                    canvas.rotate(-15f);
-                    canvas.drawOval(-r * 2.1f, -r * 0.55f, r * 2.1f, r * 0.55f, ringPaint);
-                    canvas.restore();
-                }
-                bodyPaint.setShader(new RadialGradient(px - r * 0.3f, py - r * 0.3f, Math.max(2f, r * 1.2f),
-                        new int[]{theme.tintColor(0xFFFFFFFF), c, theme.tintColor(0xFF0F172A)},
-                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawCircle(px, py, r, bodyPaint);
-                bodyPaint.setShader(null);
+            if (ringArr[idx]) {
+                canvas.save();
+                canvas.translate(px, py);
+                canvas.rotate(-15f);
+                saturnRect.set(-r * 2.1f, -r * 0.55f, r * 2.1f, r * 0.55f);
+                canvas.drawOval(saturnRect, ringPaint);
+                canvas.restore();
             }
-            canvas.drawText(names[idx], px, py + r + 12f * d, labelPaint);
+
+            RadialGradient shader = bodyUnitShaders[idx];
+            shaderMatrix.reset();
+            shaderMatrix.setScale(r, r);
+            shaderMatrix.postTranslate(px, py);
+            shader.setLocalMatrix(shaderMatrix);
+            bodyPaint.setShader(shader);
+
+            float drawR = (idx == 0) ? r * 1.35f : r;
+            canvas.drawCircle(px, py, drawR, bodyPaint);
+            bodyPaint.setShader(null);
+
+            float labelX = Math.max(20f * d, Math.min(w - 20f * d, px));
+            float labelY = Math.min(h - 6f * d, py + r + 12f * d);
+            canvas.drawText(namesArr[idx], labelX, labelY, labelPaint);
         }
     }
 }

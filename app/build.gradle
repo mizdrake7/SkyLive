@@ -10,8 +10,27 @@ android {
         applicationId "com.skylive.app"
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName "1.0"
+        versionCode 5
+        versionName "v1"
+    }
+
+    signingConfigs {
+        if (rootProject.file('skylive-debug.keystore').exists()) {
+            debug {
+                storeFile rootProject.file('skylive-debug.keystore')
+                storePassword System.getenv('SKYLIVE_DEBUG_STORE_PASS') ?: 'android'
+                keyAlias System.getenv('SKYLIVE_DEBUG_KEY_ALIAS') ?: 'androiddebugkey'
+                keyPassword System.getenv('SKYLIVE_DEBUG_KEY_PASS') ?: 'android'
+            }
+        }
+        if (rootProject.file('skylive-release.jks').exists()) {
+            release {
+                storeFile rootProject.file('skylive-release.jks')
+                storePassword System.getenv('SKYLIVE_KEYSTORE_PASSWORD') ?: 'skylive123'
+                keyAlias System.getenv('SKYLIVE_KEY_ALIAS') ?: 'skylive'
+                keyPassword System.getenv('SKYLIVE_KEY_PASSWORD') ?: 'skylive123'
+            }
+        }
     }
 
     buildTypes {
@@ -19,9 +38,15 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
         }
         debug {
             minifyEnabled false
+            if (signingConfigs.findByName('debug') != null) {
+                signingConfig signingConfigs.debug
+            }
         }
     }
 
