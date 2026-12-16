@@ -53,6 +53,8 @@ public final class EyepieceFovView extends View {
     public void setTarget(String target, double tfovArcsec) {
         this.target = target != null ? target : "Jupiter";
         this.tfovArcsec = Math.max(100.0, tfovArcsec);
+        rebuildDsoShader(getWidth(), getHeight());
+        setContentDescription(String.format(java.util.Locale.US, "Telescope eyepiece view for %s", this.target));
         invalidate();
     }
 
@@ -65,7 +67,46 @@ public final class EyepieceFovView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        rebuildDsoShader(w, h);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        targetPaint.setShader(null);
+        cachedDsoShader = null;
         cachedShaderRadius = -1f;
+    }
+
+    private double resolveTargetSizeArcsec() {
+        switch (target) {
+            case "Moon": return 1842.8;
+            case "Saturn": return 18.0;
+            case "M42": return 5100.0;
+            case "M31": return 10680.0;
+            case "Jupiter":
+            default: return 38.6;
+        }
+    }
+
+    private void rebuildDsoShader(int w, int h) {
+        if (w <= 0 || h <= 0) {
+            cachedDsoShader = null;
+            cachedShaderRadius = -1f;
+            return;
+        }
+        if ("Jupiter".equals(target) || "Saturn".equals(target) || "Moon".equals(target)) {
+            return;
+        }
+        float cx = w * 0.5f;
+        float cy = h * 0.5f;
+        float r = Math.min(w, h) * 0.46f;
+        float pxDiam = Math.max(4f * d, (float) ((resolveTargetSizeArcsec() / tfovArcsec) * (r * 2f)));
+        float rad = Math.max(4f, pxDiam * 0.5f);
+        cachedShaderTarget = target;
+        cachedShaderRadius = rad;
+        int core = "M42".equals(target) ? theme.tintColor(0xCCF472B6) : theme.tintColor(0xD8E2E8F0);
+        cachedDsoShader = new RadialGradient(cx, cy, rad, core, 0x00000000, Shader.TileMode.CLAMP);
     }
 
     @Override
@@ -94,15 +135,7 @@ public final class EyepieceFovView extends View {
         canvas.drawLine(cx - r, cy, cx + r, cy, reticlePaint);
         canvas.drawLine(cx, cy - r, cx, cy + r, reticlePaint);
 
-        double sizeArcsec;
-        switch (target) {
-            case "Moon": sizeArcsec = 1842.8; break;
-            case "Saturn": sizeArcsec = 18.0; break;
-            case "M42": sizeArcsec = 5100.0; break;
-            case "M31": sizeArcsec = 10680.0; break;
-            case "Jupiter":
-            default: sizeArcsec = 38.6; break;
-        }
+        double sizeArcsec = resolveTargetSizeArcsec();
         float pxDiam = Math.max(4f * d, (float) ((sizeArcsec / tfovArcsec) * (r * 2f)));
         float tr = pxDiam * 0.5f;
 
@@ -128,14 +161,12 @@ public final class EyepieceFovView extends View {
             targetPaint.setColor(theme.tintColor(0xFFCBD5E1));
             canvas.drawCircle(cx, cy, tr, targetPaint);
         } else {
-            float rad = Math.max(4f, tr);
-            if (cachedDsoShader == null || !target.equals(cachedShaderTarget) || Math.abs(rad - cachedShaderRadius) > 0.5f) {
-                cachedShaderTarget = target;
-                cachedShaderRadius = rad;
-                int core = "M42".equals(target) ? theme.tintColor(0xCCF472B6) : theme.tintColor(0xD8E2E8F0);
-                cachedDsoShader = new RadialGradient(cx, cy, rad, core, 0x00000000, Shader.TileMode.CLAMP);
+            if (cachedDsoShader != null) {
+                targetPaint.setShader(cachedDsoShader);
+            } else {
+                targetPaint.setShader(null);
+                targetPaint.setColor(theme.tintColor("M42".equals(target) ? 0xCCF472B6 : 0xD8E2E8F0));
             }
-            targetPaint.setShader(cachedDsoShader);
             canvas.save();
             canvas.rotate(-22f, cx, cy);
             ovalRect.set(cx - tr, cy - tr * 0.55f, cx + tr, cy + tr * 0.55f);

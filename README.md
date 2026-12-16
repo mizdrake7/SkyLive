@@ -1,6 +1,6 @@
-# SkyLive v1 — Web Observatory & Native Material 3 Android App
+# SkyLive v1.1 — Web Observatory & Native Material 3 Android App
 
-**SkyLive** combines a mobile-responsive, zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source native Android application (`minSdk 24`, `targetSdk 35`, `v1`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
+**SkyLive** combines a mobile-responsive, zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source native Android application (`minSdk 24`, `targetSdk 35`, `v1.1`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
 
 - **Live Web App (GitHub Pages):** https://mizdrake7.github.io/SkyLive/
 - **Native Android App (`app/`):** Material 3 dark/AMOLED/light UI, 60–120fps `Choreographer`-synced custom `Canvas` views, automatic GPS & Geocoder city resolution, offline caching, and zero third-party runtime libraries.

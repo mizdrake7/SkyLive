@@ -1,5 +1,6 @@
 package com.skylive.app.model;
 
+import com.skylive.app.model.SkyModels.Advisory;
 import com.skylive.app.model.SkyModels.AirQualityData;
 import com.skylive.app.model.SkyModels.AspectInfo;
 import com.skylive.app.model.SkyModels.AstroBody;
@@ -464,5 +465,166 @@ public final class AstronomyMath {
         aq.dust = 12.0;
         aq.aod = 0.19;
         return aq;
+    }
+
+    // ==================== SKYINDEX ATMOSPHERE & METEOROLOGY HELPERS ====================
+
+    public static double computeWetBulbC(double tempC, int humidityPct) {
+        if (Double.isNaN(tempC) || humidityPct < 5 || humidityPct > 100) return Double.NaN;
+        double rh = humidityPct;
+        return tempC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
+                + Math.atan(tempC + rh)
+                - Math.atan(rh - 1.676331)
+                + 0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh)
+                - 4.686035;
+    }
+
+    public static double computeAirDensityKgM3(double pressureHpa, double tempC) {
+        if (Double.isNaN(pressureHpa) || Double.isNaN(tempC) || pressureHpa <= 0) return Double.NaN;
+        double tK = tempC + 273.15;
+        return tK > 0 ? (pressureHpa * 100.0) / (287.05 * tK) : Double.NaN;
+    }
+
+    public static double computeAbsoluteHumidityGm3(double tempC, int humidityPct) {
+        if (Double.isNaN(tempC) || humidityPct < 0 || humidityPct > 100) return Double.NaN;
+        double tK = tempC + 273.15;
+        if (tK <= 0) return Double.NaN;
+        double es = 6.112 * Math.exp((17.67 * tempC) / (tempC + 243.5));
+        double e = es * (humidityPct / 100.0);
+        return (e * 216.68) / tK;
+    }
+
+    public static double computeVpdKpa(double tempC, int humidityPct) {
+        if (Double.isNaN(tempC) || humidityPct < 0 || humidityPct > 100) return Double.NaN;
+        double es = 0.6108 * Math.exp((17.27 * tempC) / (tempC + 237.3));
+        double ea = es * (humidityPct / 100.0);
+        return Math.max(0.0, es - ea);
+    }
+
+    public static String beaufortLabel(double kmh) {
+        if (Double.isNaN(kmh) || kmh < 0) return "";
+        if (kmh < 2.0) return "Calm";
+        if (kmh < 6.0) return "Light air";
+        if (kmh < 12.0) return "Light breeze";
+        if (kmh < 20.0) return "Gentle breeze";
+        if (kmh < 29.0) return "Moderate breeze";
+        if (kmh < 39.0) return "Fresh breeze";
+        if (kmh < 50.0) return "Strong breeze";
+        if (kmh < 62.0) return "Near gale";
+        if (kmh < 75.0) return "Gale";
+        return "Storm force";
+    }
+
+    public static String uvCategory(double uv) {
+        if (Double.isNaN(uv) || uv < 0) return "";
+        if (uv < 3.0) return "Low";
+        if (uv < 6.0) return "Moderate";
+        if (uv < 8.0) return "High";
+        if (uv < 11.0) return "Very high";
+        return "Extreme";
+    }
+
+    public static String capeCategory(double cape) {
+        if (Double.isNaN(cape) || cape < 0) return "";
+        if (cape < 300.0) return "Stable";
+        if (cape < 1000.0) return "Marginal";
+        if (cape < 2500.0) return "Moderate storm energy";
+        return "High storm potential";
+    }
+
+    public static String vpdCategory(double vpd) {
+        if (Double.isNaN(vpd) || vpd < 0) return "";
+        if (vpd < 0.4) return "Humid air";
+        if (vpd <= 1.2) return "Balanced";
+        if (vpd <= 1.6) return "Dry air";
+        return "Very dry";
+    }
+
+    public static String solarCategory(double wm2) {
+        if (Double.isNaN(wm2) || wm2 < 0) return "";
+        if (wm2 <= 10.0) return "Night / dark";
+        if (wm2 < 200.0) return "Low";
+        if (wm2 < 600.0) return "Moderate";
+        if (wm2 < 850.0) return "Strong";
+        return "Intense";
+    }
+
+    public static String dewPointComfortLabel(double dewC) {
+        if (Double.isNaN(dewC)) return "";
+        if (dewC < 10.0) return "Crisp & dry";
+        if (dewC < 16.0) return "Comfortable";
+        if (dewC < 20.0) return "Slightly humid";
+        if (dewC < 24.0) return "Muggy";
+        return "Oppressive";
+    }
+
+    public static String visibilityLabel(double meters) {
+        if (Double.isNaN(meters) || meters < 0) return "";
+        if (meters < 2000.0) return "Poor visibility";
+        if (meters < 6000.0) return "Moderate haze";
+        if (meters < 12000.0) return "Good visibility";
+        return "Crisp clarity";
+    }
+
+    public static String aqiAdvice(int usAqi) {
+        if (usAqi <= 50) return "Air quality is satisfactory with minimal health risk.";
+        if (usAqi <= 100) return "Acceptable air quality; sensitive groups should limit prolonged exertion.";
+        if (usAqi <= 150) return "Unhealthy for sensitive groups outdoors.";
+        if (usAqi <= 200) return "Unhealthy — reduce prolonged or heavy outdoor exertion.";
+        return "Very unhealthy — avoid strenuous outdoor activities.";
+    }
+
+    public static String buildMinutelySummary(List<Double> minutelyMm) {
+        if (minutelyMm == null || minutelyMm.isEmpty()) return "";
+        int firstWet = -1, lastWet = -1;
+        double peak = 0.0;
+        for (int i = 0; i < minutelyMm.size(); i++) {
+            double p = minutelyMm.get(i);
+            if (p > 0.05) {
+                if (firstWet < 0) firstWet = i;
+                lastWet = i;
+                if (p > peak) peak = p;
+            }
+        }
+        if (firstWet < 0) return "Dry across the next 2 hours";
+        String intensity = peak >= 2.0 ? "Heavy precipitation"
+                : (peak >= 0.5 ? "Moderate rain" : "Light rain");
+        if (firstWet == 0) {
+            if (lastWet == minutelyMm.size() - 1) return intensity + " continuing for 2 hours";
+            return intensity + " stopping in ~" + ((lastWet + 1) * 15) + " min";
+        }
+        return intensity + " starting in ~" + (firstWet * 15) + " min";
+    }
+
+    public static List<Advisory> buildAdvisories(WeatherData w, AirQualityData aq, boolean fahrenheit) {
+        List<Advisory> out = new ArrayList<>();
+        if (w == null) return out;
+        if (w.weatherCode >= 95) {
+            out.add(new Advisory("Thunderstorm Alert", "Active thunderstorm nearby. Avoid exposed high ground.", 0xFFF59E0B));
+        } else if (w.weatherCode == 65 || w.weatherCode == 67 || w.weatherCode == 82) {
+            out.add(new Advisory("Heavy Precipitation", "Heavy or freezing rain expected. Watch for slick roads & low visibility.", 0xFF38BDF8));
+        }
+        if (w.windGustsKmh >= 50.0 || w.windSpeedKmh >= 42.0) {
+            double peak = Math.max(w.windGustsKmh, w.windSpeedKmh);
+            out.add(new Advisory("High Wind Advisory", "Gusts up to " + Math.round(peak) + " km/h (" + beaufortLabel(peak) + ").", 0xFFFB923C));
+        }
+        if (w.isDay && (w.tempC >= 36.0 || w.apparentTempC >= 38.0)) {
+            out.add(new Advisory("Heat Advisory", "Extreme heat (" + fmtTemp(w.apparentTempC, fahrenheit) + " feels-like). Hydrate & limit midday sun.", 0xFFEF4444));
+        }
+        if (!w.daily.isEmpty() && w.daily.get(0).tempMinC <= 0.0) {
+            out.add(new Advisory("Freeze / Frost Watch", "Temperatures dropping to " + fmtTemp(w.daily.get(0).tempMinC, fahrenheit) + ".", 0xFF60A5FA));
+        }
+        if (aq != null && aq.usAqi >= 151) {
+            out.add(new Advisory("Air Quality Alert", "US AQI " + aq.usAqi + " — " + aqiAdvice(aq.usAqi), 0xFFFB7185));
+        }
+        if (!w.daily.isEmpty() && w.daily.get(0).uvMax >= 8.0) {
+            out.add(new Advisory("High UV Advisory", String.format(Locale.US, "Peak UV %.1f (%s). Sunglasses & SPF recommended.", w.daily.get(0).uvMax, uvCategory(w.daily.get(0).uvMax)), 0xFFFBBF24));
+        }
+        return out;
+    }
+
+    public static String fmtRelativeCacheTime(long cachedMs, double tzHours) {
+        if (cachedMs <= 0L) return "Cached";
+        return fmtLocalShortTime(cachedMs, tzHours);
     }
 }

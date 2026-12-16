@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -153,7 +154,16 @@ public final class StarMapView extends View {
         if (location != null) this.location = location;
         this.utcMs = utcMs;
         this.selectedName = selectedName;
+        setContentDescription("Interactive zenith star map for " + this.location.name
+                + (selectedName != null ? ". Selected target: " + selectedName : ". Tap any object to inspect."));
         postInvalidateOnAnimation();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        skyPaint.setShader(null);
+        cachedSkyW = -1f;
+        super.onDetachedFromWindow();
     }
 
     public String getSelectedName() {
@@ -187,9 +197,15 @@ public final class StarMapView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            SkyTheme.requestFrameRateHigh(this, true);
             return true;
         }
+        if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            SkyTheme.requestFrameRateHigh(this, false);
+            return false;
+        }
         if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+            SkyTheme.requestFrameRateHigh(this, false);
             float tx = event.getX();
             float ty = event.getY();
             PlottedHit best = null;
@@ -204,6 +220,7 @@ public final class StarMapView extends View {
             }
             if (best != null) {
                 selectedName = best.obj.name;
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 postInvalidateOnAnimation();
                 if (listener != null) {
                     listener.onTargetSelected(best.obj, new HorizonPos(best.altDeg, best.azDeg));

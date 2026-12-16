@@ -140,6 +140,14 @@ public final class SkyIconView extends View {
     }
 
     @Override
+    protected void onDetachedFromWindow() {
+        cachedSphereGrad = null;
+        fillPaint.setShader(null);
+        cachedW = -1f;
+        super.onDetachedFromWindow();
+    }
+
+    @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float w = getWidth();

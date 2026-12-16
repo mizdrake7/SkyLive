@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -92,7 +93,16 @@ public final class HourlyChartView extends View {
         this.useFahrenheit = useFahrenheit;
         this.selectedIdx = -1;
         this.cachedShaderH = -1;
+        setContentDescription("24 hour hourly " + mode.name().toLowerCase(Locale.US)
+                + " forecast chart. Touch and drag horizontally to inspect hourly values.");
         postInvalidateOnAnimation();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        fillPaint.setShader(null);
+        cachedShaderH = -1;
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -132,18 +142,22 @@ public final class HourlyChartView extends View {
 
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                SkyTheme.requestFrameRateHigh(this, true);
+                // fall through
             case MotionEvent.ACTION_MOVE:
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 float frac = Math.max(0f, Math.min(1f, (event.getX() - padL) / pw));
                 int nextIdx = Math.round(frac * (points.size() - 1));
                 if (nextIdx != selectedIdx) {
                     selectedIdx = nextIdx;
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     postInvalidateOnAnimation();
                 }
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                SkyTheme.requestFrameRateHigh(this, false);
                 selectedIdx = -1;
                 postInvalidateOnAnimation();
                 return true;

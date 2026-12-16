@@ -26,6 +26,17 @@ public final class SkyTheme {
         LIGHT
     }
 
+    public static Mode resolveMode(String savedMode, boolean legacyAmoled) {
+        if (savedMode != null && !savedMode.isEmpty()) {
+            try {
+                return Mode.valueOf(savedMode);
+            } catch (Exception ignored) {
+                return Mode.COSMIC_DARK;
+            }
+        }
+        return legacyAmoled ? Mode.AMOLED_BLACK : Mode.COSMIC_DARK;
+    }
+
     // Material 3 4dp spatial grid & shape tokens
     public static final int SPACE_XS = 4;
     public static final int SPACE_SM = 8;
@@ -247,6 +258,23 @@ public final class SkyTheme {
 
     public static int dp(Context ctx, float dp) {
         return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    /** Android 15+ (API 35+) Adaptive Refresh Rate frame-rate voting (120Hz when active, normal at rest). */
+    public static void requestFrameRateHigh(View view, boolean high) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && view != null) {
+            Api35FrameRateHelper.set(view, high);
+        }
+    }
+
+    private static final class Api35FrameRateHelper {
+        static void set(View view, boolean high) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                view.setRequestedFrameRate(high
+                        ? View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                        : View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL);
+            }
+        }
     }
 
     public Drawable rootBackgroundDrawable(Context ctx) {

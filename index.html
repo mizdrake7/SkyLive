@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f17" />
   <title>TheSkyLive — Astronomy, Astrology &amp; SkyIndex Weather Observatory</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -143,6 +144,14 @@
     ::-webkit-scrollbar-track { background: var(--bg-root); }
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #334155; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-[100dvh] star-bg selection:bg-sky-500/30 selection:text-sky-200">
@@ -1479,18 +1488,25 @@
       solarLockedBody: 'Sun'
     };
 
+    function syncThemeColorMeta() {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', state.amoledBlack ? '#000000' : '#0b0f17');
+    }
+
     try {
       const savedTheme = localStorage.getItem('theskylive_amoled_v1');
       if (savedTheme === '1') {
         state.amoledBlack = true;
         document.documentElement.dataset.theme = 'amoled';
       }
+      syncThemeColorMeta();
     } catch (_) {}
 
     function applyThemeMode(enabled) {
       state.amoledBlack = !!enabled;
       if (state.amoledBlack) document.documentElement.dataset.theme = 'amoled';
       else delete document.documentElement.dataset.theme;
+      syncThemeColorMeta();
       try { localStorage.setItem('theskylive_amoled_v1', state.amoledBlack ? '1' : '0'); } catch (_) {}
       const btn = document.getElementById('amoledThemeBtn');
       if (btn) {
@@ -2290,6 +2306,7 @@
 
     // 3D Solar System
     let solarScene, solarCamera, solarRenderer, solarBodies = {}, solarAnimId = null;
+    let solarContextLost = false, solarContainerVisible = true, solarStartLoop = null;
     let camTheta = 0.7, camPhi = 0.95, camDist = 62, isDragging3D = false, lastMouse = { x: 0, y: 0 };
     function init3DSolarSystem() {
       if (state.solarInit || typeof THREE === 'undefined') return;
@@ -2364,18 +2381,58 @@
       dom.addEventListener('wheel', e => { e.preventDefault(); camDist = Math.max(8, Math.min(160, camDist + e.deltaY * 0.05)); }, { passive: false });
       state.solarInit = true;
       let lastFrame = performance.now();
+      function stop3DLoop() {
+        if (solarAnimId) {
+          cancelAnimationFrame(solarAnimId);
+          solarAnimId = null;
+        }
+      }
+      function shouldRun3D() {
+        return !solarContextLost && solarContainerVisible && document.visibilityState !== 'hidden' && state.activeTab === 'solar3d';
+      }
+      solarStartLoop = function() {
+        if (!solarAnimId && shouldRun3D()) {
+          lastFrame = performance.now();
+          solarAnimId = requestAnimationFrame(animate3D);
+        }
+      };
+      dom.addEventListener('webglcontextlost', e => {
+        e.preventDefault();
+        solarContextLost = true;
+        stop3DLoop();
+      }, false);
+      dom.addEventListener('webglcontextrestored', () => {
+        solarContextLost = false;
+        resize3DSolarSystem();
+        solarStartLoop();
+      }, false);
+      if (typeof IntersectionObserver !== 'undefined') {
+        const io = new IntersectionObserver(entries => {
+          solarContainerVisible = entries.some(entry => entry.isIntersecting);
+          if (solarContainerVisible) solarStartLoop();
+          else stop3DLoop();
+        }, { threshold: 0.05 });
+        io.observe(container);
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') stop3DLoop();
+        else solarStartLoop();
+      });
       function animate3D(now) {
+        if (!shouldRun3D()) {
+          solarAnimId = null;
+          return;
+        }
         solarAnimId = requestAnimationFrame(animate3D);
         const dtSec = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
-        if (state.activeTab !== 'solar3d') return;
         if (state.solarPlaying) { state.solarSimDays += dtSec * state.solarDaysPerSec; document.getElementById('solarDateReadout').textContent = new Date(BASE_UTC_MS + state.solarSimDays*86400000).toISOString().slice(0, 10); }
         Object.entries(solarBodies).forEach(([name, b]) => { if (name === 'Sun') return; const ang = b.angle0 + (state.solarSimDays / b.period) * Math.PI * 2; b.mesh.position.set(Math.cos(ang)*b.radius, 0, Math.sin(ang)*b.radius); });
         const tPos = (solarBodies[state.solarLockedBody] || solarBodies['Sun']).mesh.position;
         solarCamera.position.set(tPos.x + camDist*Math.sin(camPhi)*Math.cos(camTheta), tPos.y + camDist*Math.cos(camPhi), tPos.z + camDist*Math.sin(camPhi)*Math.sin(camTheta));
         solarCamera.lookAt(tPos); solarRenderer.render(solarScene, solarCamera);
       }
-      if (solarAnimId) cancelAnimationFrame(solarAnimId);
-      animate3D(performance.now());
+      stop3DLoop();
+      solarStartLoop();
     }
     function resize3DSolarSystem() {
       if (!state.solarInit || !solarRenderer || !solarCamera) return;
@@ -2563,7 +2620,7 @@
         mobileActive.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
       if (tabId === 'starmap') requestAnimationFrame(() => renderStarMap());
-      else if (tabId === 'solar3d') requestAnimationFrame(() => { init3DSolarSystem(); resize3DSolarSystem(); });
+      else if (tabId === 'solar3d') requestAnimationFrame(() => { init3DSolarSystem(); resize3DSolarSystem(); if (solarStartLoop) solarStartLoop(); });
       else if (tabId === 'astrology') requestAnimationFrame(() => drawAstrologyWheel());
       else if (tabId === 'weather') requestAnimationFrame(() => renderWeatherUI());
       else if (tabId === 'spacetools') requestAnimationFrame(() => { renderIssMap(); updateTelescopeSimulator(); });

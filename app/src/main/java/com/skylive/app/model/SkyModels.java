@@ -395,6 +395,18 @@ public final class SkyModels {
         }
     }
 
+    public static final class Advisory {
+        public final String title;
+        public final String detail;
+        public final int color;
+
+        public Advisory(String title, String detail, int color) {
+            this.title = title;
+            this.detail = detail;
+            this.color = color;
+        }
+    }
+
     public static final class HourlyPoint {
         public final String timeIso;
         public final double tempC;
@@ -404,6 +416,16 @@ public final class SkyModels {
         public final double uvIndex;
         public final double visibilityM;
         public final double radiationWm2;
+        public double apparentTempC = Double.NaN;
+        public int humidityPct = -1;
+        public int weatherCode = 1;
+        public double precipMm = 0.0;
+        public double windGustsKmh = Double.NaN;
+        public double pressureHpa = Double.NaN;
+        public double freezingLevelM = Double.NaN;
+        public double capeJkg = Double.NaN;
+        public double vpdKpa = Double.NaN;
+        public boolean isDay = true;
 
         public HourlyPoint(String timeIso, double tempC, double cloudCover, double precipProb,
                            double windKmh, double uvIndex, double visibilityM, double radiationWm2) {
@@ -425,6 +447,13 @@ public final class SkyModels {
         public final double tempMinC;
         public final double precipProbMax;
         public final double uvMax;
+        public double precipSumMm = 0.0;
+        public double snowfallCm = 0.0;
+        public double precipHours = 0.0;
+        public double sunshineHours = Double.NaN;
+        public double windMaxKmh = Double.NaN;
+        public String sunriseIso = "";
+        public String sunsetIso = "";
 
         public DailyPoint(String dateIso, int weatherCode, double tempMaxC, double tempMinC,
                           double precipProbMax, double uvMax) {
@@ -439,7 +468,12 @@ public final class SkyModels {
 
     public static final class WeatherData {
         public boolean fallback;
+        public boolean cachedFromDisk;
+        public long cachedTimestampMs;
         public String modelLabel = "Best Match";
+        public String localTimeIso = "";
+        public String timezoneName = "";
+        public double elevationM = Double.NaN;
         public double tempC;
         public double apparentTempC;
         public int humidityPct;
@@ -450,18 +484,37 @@ public final class SkyModels {
         public int cloudCoverPct;
         public double surfacePressureHpa;
         public double mslPressureHpa;
+        public String pressureTrend = "Steady →";
         public double windSpeedKmh;
         public double windDirDeg;
         public double windGustsKmh;
+        public double freezingLevelM = Double.NaN;
+        public double capeJkg = Double.NaN;
+        public double vpdKpa = Double.NaN;
+        public double yesterdayMaxC = Double.NaN;
+        public double yesterdayMinC = Double.NaN;
+        public int daylightDeltaMin = 0;
+        public boolean hasDaylightDelta = false;
+        public double todayPrecipSumMm = 0.0;
+        public double todaySnowfallCm = 0.0;
+        public double todayPrecipHours = 0.0;
+        public double todaySunshineHours = Double.NaN;
+        public String minutelySummary = "";
         public long fetchedAtMs;
+        public final List<Double> minutelyPrecipMm = new ArrayList<>();
         public final List<HourlyPoint> hourly = new ArrayList<>();
         public final List<DailyPoint> daily = new ArrayList<>();
     }
 
     public static final class AirQualityData {
         public boolean fallback;
+        public boolean cachedFromDisk;
+        public long cachedTimestampMs;
         public int usAqi;
         public int euAqi;
+        public int aqiMin24h = -1;
+        public int aqiMax24h = -1;
+        public String primaryPollutant = "PM2.5";
         public double pm25;
         public double pm10;
         public double co;
@@ -470,6 +523,12 @@ public final class SkyModels {
         public double o3;
         public double dust;
         public double aod;
+        public double alderPollen;
+        public double birchPollen;
+        public double grassPollen;
+        public double mugwortPollen;
+        public double olivePollen;
+        public double ragweedPollen;
     }
 
     public static final class IssTelemetry {
@@ -479,6 +538,8 @@ public final class SkyModels {
         public final double velKmh;
         public final String visibility;
         public final boolean live;
+        public boolean cachedFromDisk;
+        public long fetchedAtMs;
 
         public IssTelemetry(double lat, double lon, double altKm, double velKmh,
                             String visibility, boolean live) {

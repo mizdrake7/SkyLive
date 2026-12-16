@@ -197,9 +197,11 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
         if (active && !this.active && isAttachedToWindow()) {
             this.active = true;
             lastFrameNs = System.nanoTime();
+            SkyTheme.requestFrameRateHigh(this, playing);
             Choreographer.getInstance().postFrameCallback(this);
         } else if (!active && this.active) {
             this.active = false;
+            SkyTheme.requestFrameRateHigh(this, false);
             Choreographer.getInstance().removeFrameCallback(this);
         }
     }
@@ -221,6 +223,7 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
     @Override
     protected void onDetachedFromWindow() {
         setActive(false);
+        bodyPaint.setShader(null);
         super.onDetachedFromWindow();
     }
 

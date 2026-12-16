@@ -47,9 +47,11 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
         if (active && !running && isAttachedToWindow()) {
             running = true;
             lastFrameNs = System.nanoTime();
+            SkyTheme.requestFrameRateHigh(this, true);
             Choreographer.getInstance().postFrameCallback(this);
         } else if (!active && running) {
             running = false;
+            SkyTheme.requestFrameRateHigh(this, false);
             Choreographer.getInstance().removeFrameCallback(this);
         }
     }
@@ -93,6 +95,8 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
     @Override
     protected void onDetachedFromWindow() {
         setActive(false);
+        bgPaint.setShader(null);
+        glowPaint.setShader(null);
         super.onDetachedFromWindow();
     }
 

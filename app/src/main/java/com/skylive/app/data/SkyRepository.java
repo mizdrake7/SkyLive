@@ -17,7 +17,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -28,9 +33,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Pure-SDK HttpURLConnection + org.json repository for Open-Meteo Forecast,
- * CAMS Air Quality, Open-Meteo Geocoding, WhereTheISS.at, and NOAA SWPC Kp telemetry,
- * with SharedPreferences offline caching and multi-city persistence.
+ * Pure-SDK HttpURLConnection + org.json repository for Open-Meteo Forecast (with past_days=1 & minutely_15),
+ * CAMS Air Quality + Pollen, Open-Meteo/Photon Geocoding, WhereTheISS.at, and NOAA SWPC Kp telemetry,
+ * backed by stale-while-revalidate app-private getCacheDir() JSON envelopes.
  */
 public final class SkyRepository {
 
@@ -45,11 +50,50 @@ public final class SkyRepository {
 
     private static final int TIMEOUT_MS = 10_000;
     private static final int MAX_SAVED_PLACES = 8;
+    private static final int MAX_HTTP_BYTES = 1024 * 1024;
+
+    public static final class CacheEnvelope {
+        public final long tsMs;
+        public final String payload;
+
+        public CacheEnvelope(long tsMs, String payload) {
+            this.tsMs = tsMs;
+            this.payload = payload;
+        }
+
+        public boolean isStale(long nowMs, long maxAgeMs) {
+            if (tsMs <= 0L || payload == null || payload.isEmpty()) return true;
+            if (maxAgeMs <= 0L) return true;
+            return (nowMs - tsMs) > maxAgeMs;
+        }
+
+        public String toJson() throws Exception {
+            JSONObject obj = new JSONObject();
+            obj.put("ts", tsMs);
+            obj.put("payload", payload);
+            return obj.toString();
+        }
+
+        public static CacheEnvelope fromJson(String raw) {
+            if (raw == null || raw.isEmpty()) return null;
+            try {
+                JSONObject obj = new JSONObject(raw);
+                String payload = obj.optString("payload", "");
+                if (payload.isEmpty()) return null;
+                return new CacheEnvelope(obj.optLong("ts", 0L), payload);
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+    }
 
     private final SharedPreferences prefs;
+    private final File cacheDir;
 
     public SkyRepository(Context context) {
-        this.prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Context app = context.getApplicationContext();
+        this.prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this.cacheDir = new File(app.getCacheDir(), "skylive_cache_v1");
     }
 
     public PlaceLocation loadActiveLocation() {
@@ -200,54 +244,159 @@ public final class SkyRepository {
         prefs.edit().putString(KEY_MODEL, model.name()).apply();
     }
 
-    public WeatherData fetchWeather(PlaceLocation loc, WeatherModel model) {
-        String cacheKey = "cache_weather_" + loc.key() + "_" + model.apiParam;
-        try {
-            String modelParam = model == WeatherModel.BEST_MATCH ? "" : "&models=" + model.apiParam;
-            String url = String.format(Locale.US,
-                    "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=14"
-                            + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,is_day,"
-                            + "precipitation,weather_code,cloud_cover,surface_pressure,pressure_msl,wind_speed_10m,"
-                            + "wind_direction_10m,wind_gusts_10m"
-                            + "&hourly=temperature_2m,cloud_cover,precipitation_probability,wind_speed_10m,"
-                            + "uv_index,visibility,shortwave_radiation"
-                            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-                            + "precipitation_probability_max,uv_index_max%s",
-                    loc.lat, loc.lon, modelParam);
-            String jsonStr = httpGet(url);
-            prefs.edit().putString(cacheKey, jsonStr).apply();
-            return parseWeatherJson(jsonStr, model.label, false);
-        } catch (Exception e) {
-            String cached = prefs.getString(cacheKey, null);
-            if (cached != null) {
-                try {
-                    return parseWeatherJson(cached, model.label + " (Cached)", true);
-                } catch (Exception ignored) {
-                }
-            }
-            return AstronomyMath.buildFallbackWeather(loc, System.currentTimeMillis());
+    // ==================== STALE-WHILE-REVALIDATE DISK CACHE ====================
+
+    public WeatherData loadCachedWeather(PlaceLocation loc, WeatherModel model) {
+        String key = weatherCacheKey(loc, model);
+        CacheEnvelope env = readCacheEnvelope(key);
+        if (env == null) {
+            String legacy = prefs.getString(key, null);
+            if (legacy != null) env = new CacheEnvelope(0L, legacy);
         }
+        if (env != null) {
+            try {
+                WeatherData w = parseWeatherJson(env.payload, model.label, true);
+                w.cachedFromDisk = true;
+                w.cachedTimestampMs = env.tsMs;
+                if (env.tsMs > 0L) w.fetchedAtMs = env.tsMs;
+                return w;
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    public AirQualityData loadCachedAqi(PlaceLocation loc) {
+        String key = "cache_aqi_" + loc.key();
+        CacheEnvelope env = readCacheEnvelope(key);
+        if (env == null) {
+            String legacy = prefs.getString(key, null);
+            if (legacy != null) env = new CacheEnvelope(0L, legacy);
+        }
+        if (env != null) {
+            try {
+                AirQualityData aq = parseAqiJson(env.payload, true);
+                aq.cachedFromDisk = true;
+                aq.cachedTimestampMs = env.tsMs;
+                return aq;
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    public IssTelemetry loadCachedIss() {
+        CacheEnvelope env = readCacheEnvelope("cache_iss_live");
+        if (env != null) {
+            try {
+                IssTelemetry iss = parseIssJson(env.payload, false);
+                iss.cachedFromDisk = true;
+                iss.fetchedAtMs = env.tsMs;
+                return iss;
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    public double loadCachedNoaaKp() {
+        CacheEnvelope env = readCacheEnvelope("cache_noaa_kp");
+        if (env != null) {
+            try {
+                return parseKpJson(env.payload);
+            } catch (Exception ignored) {
+            }
+        }
+        return -1.0;
+    }
+
+    private String weatherCacheKey(PlaceLocation loc, WeatherModel model) {
+        return "cache_weather_" + loc.key() + "_" + model.apiParam;
+    }
+
+    public WeatherData fetchWeather(PlaceLocation loc, WeatherModel model) {
+        String cacheKey = weatherCacheKey(loc, model);
+        try {
+            String jsonStr = fetchWeatherRawWithFallback(loc, model);
+            WeatherModel usedModel = model;
+            if (jsonStr == null && model != WeatherModel.BEST_MATCH) {
+                jsonStr = fetchWeatherRawWithFallback(loc, WeatherModel.BEST_MATCH);
+                usedModel = WeatherModel.BEST_MATCH;
+            }
+            if (jsonStr != null) {
+                long now = System.currentTimeMillis();
+                writeCacheEnvelope(cacheKey, now, jsonStr);
+                WeatherData parsed = parseWeatherJson(jsonStr, usedModel.label, false);
+                parsed.cachedFromDisk = false;
+                parsed.cachedTimestampMs = now;
+                return parsed;
+            }
+        } catch (Exception ignored) {
+        }
+        WeatherData cached = loadCachedWeather(loc, model);
+        if (cached != null) return cached;
+        return AstronomyMath.buildFallbackWeather(loc, System.currentTimeMillis());
+    }
+
+    private String fetchWeatherRawWithFallback(PlaceLocation loc, WeatherModel model) {
+        try {
+            String url = buildForecastUrl(loc.lat, loc.lon, model);
+            String jsonStr = httpGet(url);
+            JSONObject obj = new JSONObject(jsonStr);
+            if (obj.optBoolean("error", false)) return null;
+            return jsonStr;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String buildForecastUrl(double lat, double lon, WeatherModel model) {
+        int days = (model == WeatherModel.DWD_ICON) ? 7 : 14;
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format(Locale.US,
+                "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&past_days=1&forecast_days=%d",
+                lat, lon, days));
+        sb.append("&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,is_day,"
+                + "precipitation,weather_code,cloud_cover,surface_pressure,pressure_msl,wind_speed_10m,"
+                + "wind_direction_10m,wind_gusts_10m");
+        if (model == WeatherModel.BEST_MATCH) {
+            sb.append("&minutely_15=precipitation");
+        }
+        sb.append("&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,cloud_cover,weather_code,"
+                + "precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,surface_pressure,"
+                + "is_day,visibility,uv_index,freezing_level_height,shortwave_radiation");
+        if (model == WeatherModel.BEST_MATCH) {
+            sb.append(",cape,vapour_pressure_deficit");
+        }
+        sb.append("&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+                + "precipitation_sum,snowfall_sum,precipitation_hours,sunshine_duration,wind_speed_10m_max,"
+                + "sunrise,sunset,uv_index_max");
+        if (model != WeatherModel.BEST_MATCH) {
+            sb.append("&models=").append(model.apiParam);
+        }
+        return sb.toString();
     }
 
     public AirQualityData fetchAirQuality(PlaceLocation loc) {
         String cacheKey = "cache_aqi_" + loc.key();
         try {
             String url = String.format(Locale.US,
-                    "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f"
+                    "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f&timezone=auto"
                             + "&current=us_aqi,european_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,"
-                            + "sulphur_dioxide,ozone,dust,aerosol_optical_depth",
+                            + "sulphur_dioxide,ozone,dust,aerosol_optical_depth,"
+                            + "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen"
+                            + "&hourly=us_aqi&forecast_days=1",
                     loc.lat, loc.lon);
             String jsonStr = httpGet(url);
-            prefs.edit().putString(cacheKey, jsonStr).apply();
-            return parseAqiJson(jsonStr, false);
+            long now = System.currentTimeMillis();
+            writeCacheEnvelope(cacheKey, now, jsonStr);
+            AirQualityData parsed = parseAqiJson(jsonStr, false);
+            parsed.cachedFromDisk = false;
+            parsed.cachedTimestampMs = now;
+            return parsed;
         } catch (Exception e) {
-            String cached = prefs.getString(cacheKey, null);
-            if (cached != null) {
-                try {
-                    return parseAqiJson(cached, true);
-                } catch (Exception ignored) {
-                }
-            }
+            AirQualityData cached = loadCachedAqi(loc);
+            if (cached != null) return cached;
             return AstronomyMath.buildFallbackAqi();
         }
     }
@@ -255,61 +404,96 @@ public final class SkyRepository {
     public IssTelemetry fetchIssLive() {
         try {
             String jsonStr = httpGet("https://api.wheretheiss.at/v1/satellites/25544");
-            JSONObject d = new JSONObject(jsonStr);
-            return new IssTelemetry(
-                    d.getDouble("latitude"),
-                    d.getDouble("longitude"),
-                    d.getDouble("altitude"),
-                    d.getDouble("velocity"),
-                    d.optString("visibility", "daylight"),
-                    true
-            );
+            long now = System.currentTimeMillis();
+            writeCacheEnvelope("cache_iss_live", now, jsonStr);
+            IssTelemetry iss = parseIssJson(jsonStr, true);
+            iss.cachedFromDisk = false;
+            iss.fetchedAtMs = now;
+            return iss;
         } catch (Exception e) {
+            IssTelemetry cached = loadCachedIss();
+            if (cached != null) return cached;
             return AstronomyMath.computeIssFallback(System.currentTimeMillis());
         }
     }
 
     /**
-     * Fetches the latest NOAA SWPC Kp index when online; returns -1 if unavailable.
+     * Fetches the latest NOAA SWPC Kp index when online; falls back to disk cache or -1 if unavailable.
      */
     public double fetchLatestNoaaKp() {
         try {
             String jsonStr = httpGet("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json");
-            JSONArray arr = new JSONArray(jsonStr);
-            if (arr.length() > 1) {
-                JSONArray last = arr.getJSONArray(arr.length() - 1);
-                return Double.parseDouble(last.getString(1));
+            double kp = parseKpJson(jsonStr);
+            if (kp >= 0.0) {
+                writeCacheEnvelope("cache_noaa_kp", System.currentTimeMillis(), jsonStr);
+                return kp;
             }
         } catch (Exception ignored) {
         }
-        return -1.0;
+        return loadCachedNoaaKp();
     }
 
     public List<PlaceLocation> searchCities(String query) throws IOException {
         List<PlaceLocation> results = new ArrayList<>();
         if (query == null || query.trim().length() < 2) return results;
-        String url = "https://geocoding-api.open-meteo.com/v1/search?name="
-                + URLEncoder.encode(query.trim(), "UTF-8")
-                + "&count=8&language=en&format=json";
-        String body = httpGet(url);
+        String encoded = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name());
+
+        // Primary: Open-Meteo Geocoding
         try {
+            String body = httpGet("https://geocoding-api.open-meteo.com/v1/search?name="
+                    + encoded + "&count=8&language=en&format=json");
             JSONObject root = new JSONObject(body);
             JSONArray arr = root.optJSONArray("results");
-            if (arr == null) return results;
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject c = arr.getJSONObject(i);
-                String name = c.optString("name", "");
-                String admin = c.optString("admin1", "");
-                String cc = c.optString("country_code", "");
-                StringBuilder label = new StringBuilder(name);
-                if (!admin.isEmpty() && !admin.equalsIgnoreCase(name)) label.append(", ").append(admin);
-                if (!cc.isEmpty()) label.append(", ").append(cc);
-                double lat = c.getDouble("latitude");
-                double lon = c.getDouble("longitude");
-                double approxTz = Math.round((lon / 15.0) * 2.0) / 2.0;
-                results.add(new PlaceLocation(label.toString(), lat, lon, approxTz, ""));
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject c = arr.getJSONObject(i);
+                    String name = c.optString("name", "");
+                    if (name.isEmpty()) continue;
+                    String admin = c.optString("admin1", "");
+                    String cc = c.optString("country_code", "");
+                    StringBuilder label = new StringBuilder(name);
+                    if (!admin.isEmpty() && !admin.equalsIgnoreCase(name)) label.append(", ").append(admin);
+                    if (!cc.isEmpty()) label.append(", ").append(cc);
+                    double lat = c.getDouble("latitude");
+                    double lon = c.getDouble("longitude");
+                    double approxTz = Math.round((lon / 15.0) * 2.0) / 2.0;
+                    results.add(new PlaceLocation(label.toString(), lat, lon, approxTz, ""));
+                }
             }
         } catch (Exception ignored) {
+        }
+
+        // Secondary fallback: Photon (OpenStreetMap) for small towns, villages & neighborhoods
+        if (results.isEmpty()) {
+            String body = httpGet("https://photon.komoot.io/api/?q=" + encoded + "&limit=8");
+            try {
+                JSONObject obj = new JSONObject(body);
+                JSONArray features = obj.optJSONArray("features");
+                if (features != null) {
+                    for (int i = 0; i < features.length(); i++) {
+                        JSONObject feat = features.optJSONObject(i);
+                        if (feat == null) continue;
+                        JSONObject geom = feat.optJSONObject("geometry");
+                        JSONObject props = feat.optJSONObject("properties");
+                        if (geom == null || props == null) continue;
+                        JSONArray coords = geom.optJSONArray("coordinates");
+                        if (coords == null || coords.length() < 2) continue;
+                        double lon = coords.optDouble(0, Double.NaN);
+                        double lat = coords.optDouble(1, Double.NaN);
+                        String name = props.optString("name", props.optString("city", ""));
+                        if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)) continue;
+                        StringBuilder label = new StringBuilder(name);
+                        String state = props.optString("state", "");
+                        String country = props.optString("country", "");
+                        if (!state.isEmpty() && !state.equalsIgnoreCase(name)) label.append(", ").append(state);
+                        if (!country.isEmpty()) label.append(", ").append(country);
+                        double approxTz = Math.round((lon / 15.0) * 2.0) / 2.0;
+                        results.add(new PlaceLocation(label.toString(), lat, lon, approxTz, ""));
+                    }
+                }
+            } catch (Exception e) {
+                throw new IOException("City search failed", e);
+            }
         }
         return results;
     }
@@ -320,6 +504,9 @@ public final class SkyRepository {
         WeatherData w = new WeatherData();
         w.fallback = cached;
         w.modelLabel = modelLabel;
+        w.timezoneName = root.optString("timezone", "");
+        w.elevationM = root.optDouble("elevation", Double.NaN);
+        w.localTimeIso = cur.optString("time", "");
         w.tempC = cur.optDouble("temperature_2m", 15.0);
         w.apparentTempC = cur.optDouble("apparent_temperature", w.tempC);
         w.humidityPct = (int) Math.round(cur.optDouble("relative_humidity_2m", 55.0));
@@ -335,19 +522,60 @@ public final class SkyRepository {
         w.windGustsKmh = cur.optDouble("wind_gusts_10m", w.windSpeedKmh);
         w.fetchedAtMs = System.currentTimeMillis();
 
+        // Minutely 15 precipitation nowcast (next 2 hours = 8 slots)
+        JSONObject min15 = root.optJSONObject("minutely_15");
+        if (min15 != null) {
+            JSONArray mTimes = min15.optJSONArray("time");
+            JSONArray mPrecip = min15.optJSONArray("precipitation");
+            int startIdx = findTimeStartIndex(mTimes, w.localTimeIso);
+            if (mPrecip != null) {
+                for (int i = startIdx; i < Math.min(mPrecip.length(), startIdx + 8); i++) {
+                    w.minutelyPrecipMm.add(Math.max(0.0, mPrecip.optDouble(i, 0.0)));
+                }
+            }
+            w.minutelySummary = AstronomyMath.buildMinutelySummary(w.minutelyPrecipMm);
+        }
+
+        // Hourly forecast starting at current local hour (because past_days=1 prefixes 24h)
         JSONObject h = root.optJSONObject("hourly");
         if (h != null) {
             JSONArray times = h.optJSONArray("time");
             JSONArray temps = h.optJSONArray("temperature_2m");
+            JSONArray app = h.optJSONArray("apparent_temperature");
+            JSONArray hum = h.optJSONArray("relative_humidity_2m");
             JSONArray clouds = h.optJSONArray("cloud_cover");
+            JSONArray codes = h.optJSONArray("weather_code");
             JSONArray precip = h.optJSONArray("precipitation_probability");
+            JSONArray precipMm = h.optJSONArray("precipitation");
             JSONArray wind = h.optJSONArray("wind_speed_10m");
+            JSONArray gusts = h.optJSONArray("wind_gusts_10m");
+            JSONArray press = h.optJSONArray("surface_pressure");
+            JSONArray isDayArr = h.optJSONArray("is_day");
             JSONArray uv = h.optJSONArray("uv_index");
             JSONArray vis = h.optJSONArray("visibility");
+            JSONArray frz = h.optJSONArray("freezing_level_height");
             JSONArray rad = h.optJSONArray("shortwave_radiation");
-            int len = times != null ? Math.min(24, times.length()) : 0;
-            for (int i = 0; i < len; i++) {
-                w.hourly.add(new HourlyPoint(
+            JSONArray cape = h.optJSONArray("cape");
+            JSONArray vpd = h.optJSONArray("vapour_pressure_deficit");
+
+            int startH = findHourStartIndex(times, w.localTimeIso);
+            if (press != null && startH >= 3 && startH < press.length()) {
+                double pNow = press.optDouble(startH, Double.NaN);
+                double pPrev = press.optDouble(startH - 3, Double.NaN);
+                if (!Double.isNaN(pNow) && !Double.isNaN(pPrev)) {
+                    double dp = pNow - pPrev;
+                    w.pressureTrend = dp > 0.6 ? "Rising ↑" : dp < -0.6 ? "Falling ↓" : "Steady →";
+                }
+            }
+            if (frz != null && startH < frz.length()) w.freezingLevelM = frz.optDouble(startH, Double.NaN);
+            if (cape != null && startH < cape.length()) w.capeJkg = cape.optDouble(startH, Double.NaN);
+            if (vpd != null && startH < vpd.length()) w.vpdKpa = vpd.optDouble(startH, Double.NaN);
+            if (Double.isNaN(w.vpdKpa)) w.vpdKpa = AstronomyMath.computeVpdKpa(w.tempC, w.humidityPct);
+
+            int total = times != null ? times.length() : 0;
+            int endH = Math.min(total, startH + 24);
+            for (int i = startH; i < endH; i++) {
+                HourlyPoint pt = new HourlyPoint(
                         times.optString(i, ""),
                         temps != null ? temps.optDouble(i, w.tempC) : w.tempC,
                         clouds != null ? clouds.optDouble(i, 20.0) : 20.0,
@@ -356,10 +584,22 @@ public final class SkyRepository {
                         uv != null ? uv.optDouble(i, 0.0) : 0.0,
                         vis != null ? vis.optDouble(i, 14000.0) : 14000.0,
                         rad != null ? rad.optDouble(i, 0.0) : 0.0
-                ));
+                );
+                if (app != null) pt.apparentTempC = app.optDouble(i, Double.NaN);
+                if (hum != null) pt.humidityPct = hum.optInt(i, -1);
+                if (codes != null) pt.weatherCode = codes.optInt(i, 1);
+                if (precipMm != null) pt.precipMm = precipMm.optDouble(i, 0.0);
+                if (gusts != null) pt.windGustsKmh = gusts.optDouble(i, Double.NaN);
+                if (press != null) pt.pressureHpa = press.optDouble(i, Double.NaN);
+                if (frz != null) pt.freezingLevelM = frz.optDouble(i, Double.NaN);
+                if (cape != null) pt.capeJkg = cape.optDouble(i, Double.NaN);
+                if (vpd != null) pt.vpdKpa = vpd.optDouble(i, Double.NaN);
+                if (isDayArr != null) pt.isDay = isDayArr.optInt(i, 1) == 1;
+                w.hourly.add(pt);
             }
         }
 
+        // Daily forecast: index 0 is yesterday when past_days=1 is requested -> find today index cleanly
         JSONObject d = root.optJSONObject("daily");
         if (d != null) {
             JSONArray times = d.optJSONArray("time");
@@ -367,20 +607,93 @@ public final class SkyRepository {
             JSONArray maxs = d.optJSONArray("temperature_2m_max");
             JSONArray mins = d.optJSONArray("temperature_2m_min");
             JSONArray pmax = d.optJSONArray("precipitation_probability_max");
+            JSONArray psum = d.optJSONArray("precipitation_sum");
+            JSONArray snow = d.optJSONArray("snowfall_sum");
+            JSONArray phrs = d.optJSONArray("precipitation_hours");
+            JSONArray sunDur = d.optJSONArray("sunshine_duration");
+            JSONArray wmax = d.optJSONArray("wind_speed_10m_max");
+            JSONArray sr = d.optJSONArray("sunrise");
+            JSONArray ss = d.optJSONArray("sunset");
             JSONArray uvMax = d.optJSONArray("uv_index_max");
+
             int len = times != null ? times.length() : 0;
-            for (int i = 0; i < len; i++) {
-                w.daily.add(new DailyPoint(
-                        times.optString(i, ""),
+            String todayIso = w.localTimeIso.length() >= 10 ? w.localTimeIso.substring(0, 10) : "";
+            int todayIdx = 0;
+            if (!todayIso.isEmpty() && times != null) {
+                for (int i = 0; i < len; i++) {
+                    if (times.optString(i, "").compareTo(todayIso) >= 0) {
+                        todayIdx = i;
+                        break;
+                    }
+                }
+            }
+            if (todayIdx > 0) {
+                if (maxs != null) w.yesterdayMaxC = maxs.optDouble(todayIdx - 1, Double.NaN);
+                if (mins != null) w.yesterdayMinC = mins.optDouble(todayIdx - 1, Double.NaN);
+                if (sr != null && ss != null) {
+                    int yDay = spanMinutes(sr.optString(todayIdx - 1, ""), ss.optString(todayIdx - 1, ""));
+                    int tDay = spanMinutes(sr.optString(todayIdx, ""), ss.optString(todayIdx, ""));
+                    if (yDay > 0 && tDay > 0) {
+                        w.daylightDeltaMin = tDay - yDay;
+                        w.hasDaylightDelta = true;
+                    }
+                }
+            }
+
+            for (int i = todayIdx; i < len; i++) {
+                DailyPoint dp = new DailyPoint(
+                        times != null ? times.optString(i, "") : "",
                         codes != null ? codes.optInt(i, 1) : 1,
                         maxs != null ? maxs.optDouble(i, w.tempC + 3) : w.tempC + 3,
                         mins != null ? mins.optDouble(i, w.tempC - 3) : w.tempC - 3,
                         pmax != null ? pmax.optDouble(i, 0.0) : 0.0,
                         uvMax != null ? uvMax.optDouble(i, 4.0) : 4.0
-                ));
+                );
+                if (psum != null) dp.precipSumMm = psum.optDouble(i, 0.0);
+                if (snow != null) dp.snowfallCm = snow.optDouble(i, 0.0);
+                if (phrs != null) dp.precipHours = phrs.optDouble(i, 0.0);
+                if (sunDur != null && !sunDur.isNull(i)) dp.sunshineHours = sunDur.optDouble(i, 0.0) / 3600.0;
+                if (wmax != null) dp.windMaxKmh = wmax.optDouble(i, Double.NaN);
+                if (sr != null) dp.sunriseIso = sr.optString(i, "");
+                if (ss != null) dp.sunsetIso = ss.optString(i, "");
+                w.daily.add(dp);
+                if (i == todayIdx) {
+                    w.todayPrecipSumMm = dp.precipSumMm;
+                    w.todaySnowfallCm = dp.snowfallCm;
+                    w.todayPrecipHours = dp.precipHours;
+                    w.todaySunshineHours = dp.sunshineHours;
+                }
             }
         }
         return w;
+    }
+
+    private static int findHourStartIndex(JSONArray times, String localTimeIso) {
+        if (times == null || times.length() == 0 || localTimeIso == null || localTimeIso.length() < 13) return 0;
+        String prefix = localTimeIso.substring(0, 13);
+        for (int i = 0; i < times.length(); i++) {
+            if (times.optString(i, "").startsWith(prefix)) return i;
+        }
+        return Math.min(24, Math.max(0, times.length() - 24));
+    }
+
+    private static int findTimeStartIndex(JSONArray times, String localTimeIso) {
+        if (times == null || times.length() == 0 || localTimeIso == null || localTimeIso.length() < 16) return 0;
+        for (int i = 0; i < times.length(); i++) {
+            if (times.optString(i, "").compareTo(localTimeIso) >= 0) return i;
+        }
+        return 0;
+    }
+
+    private static int spanMinutes(String srIso, String ssIso) {
+        if (srIso.length() < 16 || ssIso.length() < 16) return -1;
+        try {
+            int sr = Integer.parseInt(srIso.substring(11, 13)) * 60 + Integer.parseInt(srIso.substring(14, 16));
+            int ss = Integer.parseInt(ssIso.substring(11, 13)) * 60 + Integer.parseInt(ssIso.substring(14, 16));
+            return ss > sr ? ss - sr : -1;
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     private AirQualityData parseAqiJson(String jsonStr, boolean cached) throws Exception {
@@ -398,7 +711,101 @@ public final class SkyRepository {
         aq.o3 = cur.optDouble("ozone", 50.0);
         aq.dust = cur.optDouble("dust", 10.0);
         aq.aod = cur.optDouble("aerosol_optical_depth", 0.15);
+        aq.alderPollen = cur.optDouble("alder_pollen", 0.0);
+        aq.birchPollen = cur.optDouble("birch_pollen", 0.0);
+        aq.grassPollen = cur.optDouble("grass_pollen", 0.0);
+        aq.mugwortPollen = cur.optDouble("mugwort_pollen", 0.0);
+        aq.olivePollen = cur.optDouble("olive_pollen", 0.0);
+        aq.ragweedPollen = cur.optDouble("ragweed_pollen", 0.0);
+
+        // Identify primary pollutant relative to WHO/EPA reference thresholds
+        double rPm25 = aq.pm25 / 35.0;
+        double rPm10 = aq.pm10 / 150.0;
+        double rO3 = aq.o3 / 100.0;
+        double rNo2 = aq.no2 / 100.0;
+        String pri = "PM2.5";
+        double best = rPm25;
+        if (rPm10 > best) { best = rPm10; pri = "PM10"; }
+        if (rO3 > best) { best = rO3; pri = "O₃ (Ozone)"; }
+        if (rNo2 > best) { pri = "NO₂"; }
+        aq.primaryPollutant = pri;
+
+        JSONObject h = root.optJSONObject("hourly");
+        if (h != null) {
+            JSONArray uArr = h.optJSONArray("us_aqi");
+            if (uArr != null && uArr.length() > 0) {
+                int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+                for (int i = 0; i < Math.min(24, uArr.length()); i++) {
+                    if (!uArr.isNull(i)) {
+                        int v = (int) Math.round(uArr.optDouble(i, aq.usAqi));
+                        if (v < lo) lo = v;
+                        if (v > hi) hi = v;
+                    }
+                }
+                if (lo <= hi) {
+                    aq.aqiMin24h = lo;
+                    aq.aqiMax24h = hi;
+                }
+            }
+        }
         return aq;
+    }
+
+    private IssTelemetry parseIssJson(String jsonStr, boolean live) throws Exception {
+        JSONObject d = new JSONObject(jsonStr);
+        return new IssTelemetry(
+                d.getDouble("latitude"),
+                d.getDouble("longitude"),
+                d.getDouble("altitude"),
+                d.getDouble("velocity"),
+                d.optString("visibility", "daylight"),
+                live
+        );
+    }
+
+    private double parseKpJson(String jsonStr) throws Exception {
+        JSONArray arr = new JSONArray(jsonStr);
+        if (arr.length() > 1) {
+            JSONArray last = arr.getJSONArray(arr.length() - 1);
+            return Double.parseDouble(last.getString(1));
+        }
+        return -1.0;
+    }
+
+    private void writeCacheEnvelope(String key, long tsMs, String payload) {
+        try {
+            if (!cacheDir.exists() && !cacheDir.mkdirs()) return;
+            File target = new File(cacheDir, sanitizeFilename(key) + ".json");
+            byte[] bytes = new CacheEnvelope(tsMs, payload).toJson().getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(target)) {
+                fos.write(bytes);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private CacheEnvelope readCacheEnvelope(String key) {
+        File file = new File(cacheDir, sanitizeFilename(key) + ".json");
+        if (!file.exists()) return null;
+        try (FileInputStream fis = new FileInputStream(file);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            int total = 0;
+            while ((n = fis.read(buf)) != -1) {
+                total += n;
+                if (total > MAX_HTTP_BYTES) return null;
+                bos.write(buf, 0, n);
+            }
+            return CacheEnvelope.fromJson(bos.toString(StandardCharsets.UTF_8.name()));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    public static String sanitizeFilename(String key) {
+        if (key == null || key.isEmpty()) return "cache";
+        return key.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
     private String httpGet(String urlStr) throws IOException {
@@ -406,17 +813,26 @@ public final class SkyRepository {
         conn.setConnectTimeout(TIMEOUT_MS);
         conn.setReadTimeout(TIMEOUT_MS);
         conn.setRequestProperty("User-Agent", "SkyLive-Android/1.0");
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) {
-            conn.disconnect();
-            throw new IOException("HTTP " + code);
-        }
-        try (BufferedReader br = new BufferedReader(
-                new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) sb.append(line);
-            return sb.toString();
+        try {
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IOException("HTTP " + code);
+            }
+            try (InputStream is = conn.getInputStream();
+                 BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[4096];
+                int read;
+                int totalChars = 0;
+                while ((read = br.read(buf)) != -1) {
+                    totalChars += read;
+                    if (totalChars > MAX_HTTP_BYTES) {
+                        throw new IOException("Response exceeds 1 MB limit");
+                    }
+                    sb.append(buf, 0, read);
+                }
+                return sb.toString();
+            }
         } finally {
             conn.disconnect();
         }

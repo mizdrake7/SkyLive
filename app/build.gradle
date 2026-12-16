@@ -10,8 +10,8 @@ android {
         applicationId "com.skylive.app"
         minSdk 24
         targetSdk 35
-        versionCode 5
-        versionName "v1"
+        versionCode 6
+        versionName "v1.1"
     }
 
     signingConfigs {
