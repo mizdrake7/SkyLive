@@ -1513,6 +1513,7 @@
         btn.classList.toggle('theme-pill-active', state.amoledBlack);
         btn.setAttribute('aria-pressed', state.amoledBlack ? 'true' : 'false');
       }
+      drawSunAndMoonCanvases();
       drawApparentSizes();
       drawJupiterMoons();
       drawSaturnMoons();
@@ -2418,6 +2419,8 @@
         if (document.visibilityState === 'hidden') stop3DLoop();
         else solarStartLoop();
       });
+      const solarDateEl = document.getElementById('solarDateReadout');
+      let lastSolarDateStr = '';
       function animate3D(now) {
         if (!shouldRun3D()) {
           solarAnimId = null;
@@ -2425,7 +2428,14 @@
         }
         solarAnimId = requestAnimationFrame(animate3D);
         const dtSec = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
-        if (state.solarPlaying) { state.solarSimDays += dtSec * state.solarDaysPerSec; document.getElementById('solarDateReadout').textContent = new Date(BASE_UTC_MS + state.solarSimDays*86400000).toISOString().slice(0, 10); }
+        if (state.solarPlaying) {
+          state.solarSimDays += dtSec * state.solarDaysPerSec;
+          const nextDateStr = new Date(BASE_UTC_MS + state.solarSimDays * 86400000).toISOString().slice(0, 10);
+          if (solarDateEl && nextDateStr !== lastSolarDateStr) {
+            lastSolarDateStr = nextDateStr;
+            solarDateEl.textContent = nextDateStr;
+          }
+        }
         Object.entries(solarBodies).forEach(([name, b]) => { if (name === 'Sun') return; const ang = b.angle0 + (state.solarSimDays / b.period) * Math.PI * 2; b.mesh.position.set(Math.cos(ang)*b.radius, 0, Math.sin(ang)*b.radius); });
         const tPos = (solarBodies[state.solarLockedBody] || solarBodies['Sun']).mesh.position;
         solarCamera.position.set(tPos.x + camDist*Math.sin(camPhi)*Math.cos(camTheta), tPos.y + camDist*Math.cos(camPhi), tPos.z + camDist*Math.sin(camPhi)*Math.sin(camTheta));
@@ -2669,6 +2679,7 @@
       renderJupiterEvents();
       renderCatalogAndEclipses();
       renderAstrologySection();
+      drawSunAndMoonCanvases();
       drawApparentSizes();
       drawJupiterMoons();
       drawSaturnMoons();

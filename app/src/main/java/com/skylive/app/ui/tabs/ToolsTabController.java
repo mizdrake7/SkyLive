@@ -142,8 +142,8 @@ public final class ToolsTabController {
         tSeek.setMax(288);
         tSeek.setProgress((h.starTimeOffsetMin() + 720) / 5);
         tSeek.setMinimumHeight(SkyTheme.dp(act, 48));
-        tSeek.getProgressDrawable().setTint(theme.accentSky);
-        tSeek.getThumb().setTint(theme.accentSky);
+        if (tSeek.getProgressDrawable() != null) tSeek.getProgressDrawable().setTint(theme.accentSky);
+        if (tSeek.getThumb() != null) tSeek.getThumb().setTint(theme.accentSky);
         tSeek.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -560,8 +560,8 @@ public final class ToolsTabController {
         bSeek.setMax(8);
         bSeek.setProgress(h.bortleClass() - 1);
         bSeek.setMinimumHeight(SkyTheme.dp(act, 48));
-        bSeek.getProgressDrawable().setTint(theme.accentSky);
-        bSeek.getThumb().setTint(theme.accentSky);
+        if (bSeek.getProgressDrawable() != null) bSeek.getProgressDrawable().setTint(theme.accentSky);
+        if (bSeek.getThumb() != null) bSeek.getThumb().setTint(theme.accentSky);
         LinearLayout.LayoutParams bslp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bslp.topMargin = SkyTheme.dp(act, 8);

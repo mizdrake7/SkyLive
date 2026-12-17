@@ -25,6 +25,7 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
     private boolean isRaining = false;
     private boolean isSnowing = false;
     private boolean running = false;
+    private boolean shadersDirty = true;
     private float phase = 0f;
     private long lastFrameNs = 0L;
 
@@ -39,6 +40,7 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
         this.isDay = isDay;
         this.isRaining = (wmoCode >= 51 && wmoCode <= 67) || (wmoCode >= 80 && wmoCode <= 99);
         this.isSnowing = (wmoCode >= 71 && wmoCode <= 77);
+        shadersDirty = true;
         rebuildShaders(getWidth(), getHeight());
         postInvalidateOnAnimation();
     }
@@ -59,6 +61,7 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        shadersDirty = true;
         rebuildShaders(w, h);
     }
 
@@ -84,17 +87,23 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
         glowPaint.setShader(new RadialGradient(
                 w * 0.85f, h * 0.15f, Math.max(w, h) * 0.65f,
                 glowCore, 0x00000000, Shader.TileMode.CLAMP));
+        shadersDirty = false;
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (getWidth() > 0 && getHeight() > 0) {
+            shadersDirty = true;
+            rebuildShaders(getWidth(), getHeight());
+        }
         setActive(getVisibility() == VISIBLE);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         setActive(false);
+        shadersDirty = true;
         bgPaint.setShader(null);
         glowPaint.setShader(null);
         super.onDetachedFromWindow();
@@ -115,6 +124,9 @@ public final class AnimatedWeatherHeroView extends View implements Choreographer
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
+        if (shadersDirty) {
+            rebuildShaders(w, h);
+        }
 
         canvas.drawRect(0f, 0f, w, h, bgPaint);
         canvas.drawRect(0f, 0f, w, h, glowPaint);

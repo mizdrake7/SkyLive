@@ -354,8 +354,8 @@ public final class OverviewTabController {
         jSeek.setMax(192);
         jSeek.setProgress(Math.round((h.jupiterOffsetHours() + 48f) * 2f));
         jSeek.setMinimumHeight(SkyTheme.dp(act, 48));
-        jSeek.getProgressDrawable().setTint(theme.accentSky);
-        jSeek.getThumb().setTint(theme.accentSky);
+        if (jSeek.getProgressDrawable() != null) jSeek.getProgressDrawable().setTint(theme.accentSky);
+        if (jSeek.getThumb() != null) jSeek.getThumb().setTint(theme.accentSky);
         jSeek.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         nowBtn.setOnClickListener(v -> {
             h.hapticTick(v);
@@ -437,9 +437,10 @@ public final class OverviewTabController {
         LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
+        box.setMinimumHeight(SkyTheme.dp(act, 76));
         box.setBackground(theme.innerDrawable(act));
-        box.setPadding(SkyTheme.dp(act, 6), SkyTheme.dp(act, 11),
-                SkyTheme.dp(act, 6), SkyTheme.dp(act, 11));
+        box.setPadding(SkyTheme.dp(act, 6), SkyTheme.dp(act, 10),
+                SkyTheme.dp(act, 6), SkyTheme.dp(act, 10));
 
         SkyIconView iv = new SkyIconView(act, theme, icon, color, false);
         int sz = SkyTheme.dp(act, 18);
@@ -458,8 +459,10 @@ public final class OverviewTabController {
         kTv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         kTv.setMaxLines(1);
         kTv.setEllipsize(TextUtils.TruncateAt.END);
-        kTv.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        klp.gravity = Gravity.CENTER_HORIZONTAL;
+        kTv.setLayoutParams(klp);
         box.addView(kTv);
 
         valTv.setTextColor(theme.textPrimary);
@@ -472,7 +475,8 @@ public final class OverviewTabController {
         valTv.setEllipsize(TextUtils.TruncateAt.END);
         SkyViewHelpers.applyTabularNumerals(valTv);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlp.gravity = Gravity.CENTER_HORIZONTAL;
         vlp.topMargin = SkyTheme.dp(act, 4);
         valTv.setLayoutParams(vlp);
         box.addView(valTv);

@@ -168,6 +168,10 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
 
     public void setPlaying(boolean playing) {
         this.playing = playing;
+        if (this.active) {
+            SkyTheme.requestFrameRateHigh(this, playing);
+        }
+        postInvalidateOnAnimation();
     }
 
     public boolean isPlaying() {
@@ -217,6 +221,7 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        ensureUnitShaders();
         setActive(getVisibility() == VISIBLE);
     }
 
@@ -224,7 +229,34 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
     protected void onDetachedFromWindow() {
         setActive(false);
         bodyPaint.setShader(null);
+        java.util.Arrays.fill(bodyUnitShaders, null);
         super.onDetachedFromWindow();
+    }
+
+    private void ensureUnitShaders() {
+        if (bodyUnitShaders[0] != null) return;
+        int sunCore = theme.tintColor(0xFFFFFBEB);
+        int sunMid = theme.tintColor(0xFFFBBF24);
+        int sunEdge = theme.tintColor(0x00F59E0B);
+        namesArr[0] = "Sun";
+        ringArr[0] = false;
+        bodyUnitShaders[0] = new RadialGradient(
+                0f, 0f, 1.4f,
+                new int[]{sunCore, sunMid, sunEdge},
+                new float[]{0f, 0.7f, 1f}, Shader.TileMode.CLAMP);
+
+        int white = theme.tintColor(0xFFFFFFFF);
+        int shadow = theme.tintColor(0xFF0F172A);
+        for (int i = 0; i < BODIES.length; i++) {
+            Body3D b = BODIES[i];
+            int idx = i + 1;
+            namesArr[idx] = b.name;
+            ringArr[idx] = b.hasRings;
+            bodyUnitShaders[idx] = new RadialGradient(
+                    -0.3f, -0.3f, 1.25f,
+                    new int[]{white, theme.tintColor(b.color), shadow},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        }
     }
 
     @Override
@@ -379,6 +411,7 @@ public final class SolarSystemView extends View implements Choreographer.FrameCa
             orderArr[j + 1] = key;
         }
 
+        ensureUnitShaders();
         for (int i = 0; i < TOTAL_BODIES; i++) {
             int idx = orderArr[i];
             if (depthArr[idx] <= 0.5) continue;

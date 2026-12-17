@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Address;
 import android.location.Geocoder;
@@ -180,6 +181,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
     private TextView heroSunsetTv;
     private TextView heroAqiTv;
     private String lastTopLineStr = "";
+    private int lastDotColor = 0;
 
     private TextView sunLiveAltAzTv;
     private TextView moonLiveAltAzTv;
@@ -475,12 +477,18 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
 
     @SuppressWarnings("deprecation")
     private void applySystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        getWindow().setBackgroundDrawable(new ColorDrawable(theme.bgRoot));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            getWindow().setAttributes(lp);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
-        int lightFlagsR = theme.lightTheme
+        boolean lightBars = theme.lightTheme && !theme.nightVision;
+        int lightFlagsR = lightBars
                 ? (WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
                 : 0;
@@ -496,10 +504,10 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-            if (theme.lightTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (lightBars && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             }
-            if (theme.lightTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (lightBars && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
             getWindow().getDecorView().setSystemUiVisibility(flags);
@@ -518,6 +526,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
         for (int i = 0; i < tabCache.length; i++) tabCache[i] = null;
         lastTopBarSubtitleStr = "";
         lastTopLineStr = "";
+        lastDotColor = 0;
         topBarSubtitleTv = null;
         telemetryTopLine = null;
         heroWeatherTempTv = null;
@@ -836,7 +845,14 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
             tabCache[activeTab] = view;
         }
         for (int i = 0; i < tabHost.getChildCount(); i++) {
-            tabHost.getChildAt(i).animate().cancel();
+            View child = tabHost.getChildAt(i);
+            child.animate().cancel();
+            if (child instanceof ViewGroup) {
+                ViewGroup cg = (ViewGroup) child;
+                for (int j = 0; j < cg.getChildCount(); j++) {
+                    cg.getChildAt(j).animate().cancel();
+                }
+            }
         }
         tabHost.removeAllViews();
         tabHost.addView(view);
@@ -1041,7 +1057,8 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
         }
 
         if (telemetryTopLine == null) return;
-        if (skyStatusDot != null) {
+        if (skyStatusDot != null && dotColor != lastDotColor) {
+            lastDotColor = dotColor;
             skyStatusDot.setBackground(theme.pillDrawable(this, dotColor, 0));
         }
 
@@ -1409,6 +1426,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
     @Override
     public void onOverviewTelemetryBound() {
         lastTopLineStr = "";
+        lastDotColor = 0;
         updateHeaderTelemetry();
         updateOverviewLivePositions();
     }

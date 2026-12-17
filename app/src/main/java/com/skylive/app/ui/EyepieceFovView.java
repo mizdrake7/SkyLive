@@ -33,6 +33,7 @@ public final class EyepieceFovView extends View {
     private Shader cachedDsoShader;
     private String cachedShaderTarget;
     private float cachedShaderRadius = -1f;
+    private boolean shaderDirty = true;
 
     public EyepieceFovView(Context context, SkyTheme theme) {
         super(context);
@@ -53,6 +54,7 @@ public final class EyepieceFovView extends View {
     public void setTarget(String target, double tfovArcsec) {
         this.target = target != null ? target : "Jupiter";
         this.tfovArcsec = Math.max(100.0, tfovArcsec);
+        shaderDirty = true;
         rebuildDsoShader(getWidth(), getHeight());
         setContentDescription(String.format(java.util.Locale.US, "Telescope eyepiece view for %s", this.target));
         invalidate();
@@ -67,7 +69,17 @@ public final class EyepieceFovView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        shaderDirty = true;
         rebuildDsoShader(w, h);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (getWidth() > 0 && getHeight() > 0) {
+            shaderDirty = true;
+            rebuildDsoShader(getWidth(), getHeight());
+        }
     }
 
     @Override
@@ -76,6 +88,7 @@ public final class EyepieceFovView extends View {
         targetPaint.setShader(null);
         cachedDsoShader = null;
         cachedShaderRadius = -1f;
+        shaderDirty = true;
     }
 
     private double resolveTargetSizeArcsec() {
@@ -96,6 +109,8 @@ public final class EyepieceFovView extends View {
             return;
         }
         if ("Jupiter".equals(target) || "Saturn".equals(target) || "Moon".equals(target)) {
+            cachedDsoShader = null;
+            shaderDirty = false;
             return;
         }
         float cx = w * 0.5f;
@@ -103,10 +118,15 @@ public final class EyepieceFovView extends View {
         float r = Math.min(w, h) * 0.46f;
         float pxDiam = Math.max(4f * d, (float) ((resolveTargetSizeArcsec() / tfovArcsec) * (r * 2f)));
         float rad = Math.max(4f, pxDiam * 0.5f);
+        if (!shaderDirty && cachedDsoShader != null && target.equals(cachedShaderTarget)
+                && Math.abs(rad - cachedShaderRadius) <= 0.5f) {
+            return;
+        }
         cachedShaderTarget = target;
         cachedShaderRadius = rad;
         int core = "M42".equals(target) ? theme.tintColor(0xCCF472B6) : theme.tintColor(0xD8E2E8F0);
         cachedDsoShader = new RadialGradient(cx, cy, rad, core, 0x00000000, Shader.TileMode.CLAMP);
+        shaderDirty = false;
     }
 
     @Override
@@ -114,6 +134,9 @@ public final class EyepieceFovView extends View {
         float w = getWidth();
         float h = getHeight();
         if (w <= 0 || h <= 0) return;
+        if (shaderDirty) {
+            rebuildDsoShader((int) w, (int) h);
+        }
 
         float cx = w * 0.5f;
         float cy = h * 0.5f;

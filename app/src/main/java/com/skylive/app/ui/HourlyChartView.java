@@ -99,6 +99,14 @@ public final class HourlyChartView extends View {
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (getHeight() > 0) {
+            ensureFillShader(getHeight());
+        }
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         fillPaint.setShader(null);
         cachedShaderH = -1;
