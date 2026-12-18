@@ -126,6 +126,16 @@ public class SkyLivePhase2Test {
     }
 
     @Test
+    public void localHourFraction_respectsTimezoneWrap() {
+        // Midnight UTC + +5.5h IST => 05:30 local (5.5h)
+        double ist = AstronomyMath.localHourFraction(0L, 5.5);
+        assertEquals(5.5, ist, 0.01);
+        // Midnight UTC + -5.0h EST => 19:00 local (19.0h)
+        double est = AstronomyMath.localHourFraction(0L, -5.0);
+        assertEquals(19.0, est, 0.01);
+    }
+
+    @Test
     public void emptyCollectionsHandledGracefullyInHelpers() {
         assertEquals("", AstronomyMath.buildMinutelySummary(Collections.emptyList()));
         assertTrue(AstronomyMath.buildAdvisories(null, null, false).isEmpty());

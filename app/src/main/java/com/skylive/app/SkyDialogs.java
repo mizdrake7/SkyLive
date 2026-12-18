@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -348,6 +349,8 @@ public final class SkyDialogs {
         root.addView(headRow);
 
         EditText input = styledInput(t, "Find Jupiter, M42, Vesta, Sagittarius...");
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         ilp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
@@ -487,6 +490,8 @@ public final class SkyDialogs {
 
         LinearLayout searchRow = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
         EditText cityInput = styledInput(t, "City (e.g. Mumbai, London, Cairo)...");
+        cityInput.setSingleLine(true);
+        cityInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         cityInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         Button searchBtn = SkyViewHelpers.tonalButton(activity, t, "Search");
         setMargins(searchBtn, 8, 0);
@@ -497,6 +502,14 @@ public final class SkyDialogs {
         LinearLayout cityResults = new LinearLayout(activity);
         cityResults.setOrientation(LinearLayout.VERTICAL);
         root.addView(cityResults);
+
+        cityInput.setOnEditorActionListener((tv, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                searchBtn.performClick();
+                return true;
+            }
+            return false;
+        });
 
         searchBtn.setOnClickListener(v -> {
             String q = cityInput.getText().toString().trim();

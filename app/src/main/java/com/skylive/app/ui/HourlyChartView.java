@@ -93,8 +93,23 @@ public final class HourlyChartView extends View {
         this.useFahrenheit = useFahrenheit;
         this.selectedIdx = -1;
         this.cachedShaderH = -1;
-        setContentDescription("24 hour hourly " + mode.name().toLowerCase(Locale.US)
+        setContentDescription("24 hour hourly " + this.mode.name().toLowerCase(Locale.US)
                 + " forecast chart. Touch and drag horizontally to inspect hourly values.");
+        postInvalidateOnAnimation();
+    }
+
+    public int getSelectedIndex() {
+        return selectedIdx;
+    }
+
+    public void setSelectedIndex(int idx) {
+        if (points.isEmpty()) {
+            selectedIdx = -1;
+        } else if (idx < 0 || idx >= points.size()) {
+            selectedIdx = -1;
+        } else {
+            selectedIdx = idx;
+        }
         postInvalidateOnAnimation();
     }
 

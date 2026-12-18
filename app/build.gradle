@@ -10,7 +10,7 @@ android {
         applicationId "com.skylive.app"
         minSdk 24
         targetSdk 35
-        versionCode 8
+        versionCode 9
         versionName "v1.1"
     }
 

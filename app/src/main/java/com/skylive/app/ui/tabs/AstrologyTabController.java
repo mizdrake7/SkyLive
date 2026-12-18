@@ -47,7 +47,6 @@ public final class AstrologyTabController {
                 : "Western Tropical · 0° Aries Reference";
         LinearLayout wheelHead = SkyViewHelpers.cardHeader(act, theme, Icon.TAB_ASTROLOGY, theme.accentPurple,
                 "Planetary Transit Wheel", wheelSubStr, null);
-        TextView wheelSub = (TextView) ((LinearLayout) ((LinearLayout) wheelHead.getChildAt(0)).getChildAt(1)).getChildAt(1);
         wheelCard.addView(wheelHead);
 
         AstroWheelView wheelView = new AstroWheelView(act, theme);
@@ -62,27 +61,18 @@ public final class AstrologyTabController {
         trlp.topMargin = SkyTheme.dp(act, 10);
         toggleRow.setLayoutParams(trlp);
 
-        LinearLayout sysSegWrap = new LinearLayout(act);
-        sysSegWrap.setOrientation(LinearLayout.HORIZONTAL);
-        sysSegWrap.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        final Runnable[] rebuildSysSeg = new Runnable[1];
-        rebuildSysSeg[0] = () -> {
-            sysSegWrap.removeAllViews();
-            sysSegWrap.addView(SkyViewHelpers.segmentedRow(act, theme,
-                    new String[]{"Tropical", "Sidereal"}, h.isSiderealZodiac() ? 1 : 0, idx -> {
-                        h.hapticTick(sysSegWrap);
-                        boolean sid = (idx == 1);
-                        h.setSiderealZodiac(sid);
-                        wheelSub.setText(sid
-                                ? "Vedic Sidereal (Lahiri Ayanamsa 24°13′)"
-                                : "Western Tropical · 0° Aries Reference");
-                        wheelView.setOptions(sid, h.showAspectChords());
-                        populateBalance.run();
-                        rebuildSysSeg[0].run();
-                    }));
-        };
-        rebuildSysSeg[0].run();
-        toggleRow.addView(sysSegWrap);
+        LinearLayout sysSegRow = SkyViewHelpers.segmentedRow(act, theme,
+                new String[]{"Tropical", "Sidereal"}, h.isSiderealZodiac() ? 1 : 0, idx -> {
+                    boolean sid = (idx == 1);
+                    h.setSiderealZodiac(sid);
+                    SkyViewHelpers.updateCardHeaderSubtitle(wheelHead, sid
+                            ? "Vedic Sidereal (Lahiri Ayanamsa 24°13′)"
+                            : "Western Tropical · 0° Aries Reference");
+                    wheelView.setOptions(sid, h.showAspectChords());
+                    populateBalance.run();
+                });
+        sysSegRow.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        toggleRow.addView(sysSegRow);
 
         CheckBox aspCb = new CheckBox(act);
         aspCb.setText("Aspects");
@@ -192,7 +182,11 @@ public final class AstrologyTabController {
         };
         pickDateBtn.setOnClickListener(v -> {
             h.hapticTick(v);
-            new DatePickerDialog(act, (view, y, m, d) -> {
+            int dpTheme = (theme.lightTheme && !theme.nightVision)
+                    ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Dialog_Alert;
+            new DatePickerDialog(act, dpTheme, (view, y, m, d) -> {
+                if (act.isFinishing() || act.isDestroyed()) return;
                 h.setBirthDate(y, m + 1, d);
                 pickDateBtn.setText(String.format(Locale.US,
                         "Birth Date: %04d-%02d-%02d (Tap to change)", y, m + 1, d));

@@ -15,6 +15,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -395,24 +396,15 @@ public final class WeatherTabController {
 
         final Mode[] modes = Mode.values();
         final String[] modeLabels = {"Temp", "Clouds", "Rain", "Wind", "UV"};
-        LinearLayout modeSegWrap = new LinearLayout(act);
-        modeSegWrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout modeSegRow = SkyViewHelpers.segmentedRow(act, theme, modeLabels, h.hourlyMode().ordinal(), idx -> {
+            h.setHourlyMode(modes[idx]);
+            hourlyChart.setData(w.hourly, modes[idx], useF);
+        });
         LinearLayout.LayoutParams mrlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         mrlp.topMargin = SkyTheme.dp(act, 12);
-        modeSegWrap.setLayoutParams(mrlp);
-        final Runnable[] rebuildModeSeg = new Runnable[1];
-        rebuildModeSeg[0] = () -> {
-            modeSegWrap.removeAllViews();
-            modeSegWrap.addView(SkyViewHelpers.segmentedRow(act, theme, modeLabels, h.hourlyMode().ordinal(), idx -> {
-                h.hapticTick(modeSegWrap);
-                h.setHourlyMode(modes[idx]);
-                hourlyChart.setData(w.hourly, modes[idx], useF);
-                rebuildModeSeg[0].run();
-            }));
-        };
-        rebuildModeSeg[0].run();
-        chartCard.addView(modeSegWrap);
+        modeSegRow.setLayoutParams(mrlp);
+        chartCard.addView(modeSegRow);
 
         LinearLayout.LayoutParams hclp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, SkyTheme.dp(act, 186));
@@ -425,15 +417,22 @@ public final class WeatherTabController {
         stripScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout stripRow = new LinearLayout(act);
         stripRow.setOrientation(LinearLayout.HORIZONTAL);
-        int limit = Math.min(12, w.hourly.size());
+        int limit = Math.min(24, w.hourly.size());
         for (int i = 0; i < limit; i++) {
+            final int hIdx = i;
             HourlyPoint hpPt = w.hourly.get(i);
             String hh = hpPt.timeIso.length() >= 16 ? hpPt.timeIso.substring(11, 16) : hpPt.timeIso;
-            LinearLayout cell = SkyViewHelpers.metricTile(act, theme, hh,
+            LinearLayout cell = SkyViewHelpers.metricTile(act, theme,
+                    hh + " " + AstronomyMath.wmoSymbol(hpPt.weatherCode),
                     AstronomyMath.fmtTemp(hpPt.tempC, useF),
                     "☁ " + Math.round(hpPt.cloudCover) + "% · " + Math.round(hpPt.precipProb) + "%");
+            cell.setBackground(theme.interactiveInnerDrawable(act));
+            cell.setOnClickListener(v -> {
+                h.hapticTick(v);
+                hourlyChart.setSelectedIndex(hourlyChart.getSelectedIndex() == hIdx ? -1 : hIdx);
+            });
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    SkyTheme.dp(act, 88), LinearLayout.LayoutParams.WRAP_CONTENT);
+                    SkyTheme.dp(act, 92), LinearLayout.LayoutParams.WRAP_CONTENT);
             clp.topMargin = SkyTheme.dp(act, 10);
             if (i > 0) clp.leftMargin = SkyTheme.dp(act, 6);
             cell.setLayoutParams(clp);
@@ -497,14 +496,6 @@ public final class WeatherTabController {
         TextView fcTitle = theme.titleText(act, "Extended Forecast");
         fcTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         fcHead.addView(fcTitle);
-
-        LinearLayout fcSegWrap = new LinearLayout(act);
-        fcSegWrap.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams fswLp = new LinearLayout.LayoutParams(
-                SkyTheme.dp(act, 128), LinearLayout.LayoutParams.WRAP_CONTENT);
-        fswLp.leftMargin = SkyTheme.dp(act, 8);
-        fcSegWrap.setLayoutParams(fswLp);
-        fcHead.addView(fcSegWrap);
         fcCard.addView(fcHead);
         fcCard.addView(theme.divider(act));
 
@@ -577,18 +568,16 @@ public final class WeatherTabController {
                 dailyRowsWrap.addView(row);
             }
         };
-        final Runnable[] rebuildFcSeg = new Runnable[1];
-        rebuildFcSeg[0] = () -> {
-            fcSegWrap.removeAllViews();
-            fcSegWrap.addView(SkyViewHelpers.segmentedRow(act, theme,
-                    new String[]{"7D", "14D"}, h.forecastDays() == 14 ? 1 : 0, idx -> {
-                        h.hapticTick(fcSegWrap);
-                        h.setForecastDays((idx == 1) ? 14 : 7);
-                        rebuildFcSeg[0].run();
-                        populateDaily.run();
-                    }));
-        };
-        rebuildFcSeg[0].run();
+        LinearLayout fcSegRow = SkyViewHelpers.segmentedRow(act, theme,
+                new String[]{"7D", "14D"}, h.forecastDays() == 14 ? 1 : 0, idx -> {
+                    h.setForecastDays((idx == 1) ? 14 : 7);
+                    populateDaily.run();
+                });
+        LinearLayout.LayoutParams fswLp = new LinearLayout.LayoutParams(
+                SkyTheme.dp(act, 128), LinearLayout.LayoutParams.WRAP_CONTENT);
+        fswLp.leftMargin = SkyTheme.dp(act, 8);
+        fcSegRow.setLayoutParams(fswLp);
+        fcHead.addView(fcSegRow);
         populateDaily.run();
         fcCard.addView(dailyRowsWrap);
         container.addView(fcCard);
@@ -607,7 +596,7 @@ public final class WeatherTabController {
                 "Daylight Path",
                 String.format(Locale.US, "Duration %dh %02dm%s", dlMin / 60, dlMin % 60, deltaStr), null));
         SunArcView arcView = new SunArcView(act, theme);
-        arcView.setSunTimes(st, 12.0);
+        arcView.setSunTimes(st, AstronomyMath.localHourFraction(h.observerUtcMs(), loc.tzHours));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, SkyTheme.dp(act, 124));
         alp.topMargin = SkyTheme.dp(act, 10);
@@ -621,10 +610,14 @@ public final class WeatherTabController {
                                               boolean isToday, boolean useF) {
         if (act.isFinishing() || act.isDestroyed()) return;
         int p = SkyTheme.dp(act, SkyTheme.SPACE_2XL);
+        ScrollView scroll = new ScrollView(act);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(theme.dialogDrawable(act));
         root.setPadding(p, p, p, p);
+        scroll.addView(root);
 
         TextView title = new TextView(act);
         title.setText((isToday ? "Today · " : "") + AstronomyMath.formatIsoDayShort(dp.dateIso)
@@ -649,11 +642,21 @@ public final class WeatherTabController {
                 ? String.format(Locale.US, "%.1f hrs sunshine", dp.sunshineHours) : "Sunshine N/A";
         String windStr = !Double.isNaN(dp.windMaxKmh)
                 ? Math.round(dp.windMaxKmh) + " km/h max" : "Wind N/A";
+        boolean hasSunWindow = dp.sunriseIso != null && dp.sunriseIso.length() >= 16
+                && dp.sunsetIso != null && dp.sunsetIso.length() >= 16;
         root.addView(SkyViewHelpers.twoColRow(act,
                 SkyViewHelpers.metricTile(act, theme, "UV & Sunshine", String.format(Locale.US, "Max UV %.1f", dp.uvMax), sunHours),
-                SkyViewHelpers.metricTile(act, theme, "Max Wind", windStr, AstronomyMath.uvCategory(dp.uvMax) + " UV"), 12));
+                SkyViewHelpers.metricTile(act, theme, "Max Wind", windStr, AstronomyMath.uvCategory(dp.uvMax) + " UV"),
+                hasSunWindow ? 8 : 12));
+        if (hasSunWindow) {
+            root.addView(SkyViewHelpers.twoColRow(act,
+                    SkyViewHelpers.metricTile(act, theme, Icon.SUN, theme.accentAmber, "Sunrise",
+                            dp.sunriseIso.substring(11, 16), null),
+                    SkyViewHelpers.metricTile(act, theme, Icon.MOON, theme.accentIndigo, "Sunset",
+                            dp.sunsetIso.substring(11, 16), null), 12));
+        }
 
-        AlertDialog dialog = new AlertDialog.Builder(act).setView(root).create();
+        AlertDialog dialog = new AlertDialog.Builder(act).setView(scroll).create();
         Button close = SkyViewHelpers.tonalButton(act, theme, "Close");
         close.setOnClickListener(v -> dialog.dismiss());
         LinearLayout actions = new LinearLayout(act);

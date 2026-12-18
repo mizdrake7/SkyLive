@@ -383,8 +383,11 @@ public final class ToolsTabController {
                 "Space Weather & Aurora",
                 "Live geomagnetic & solar flare telemetry.",
                 SkyViewHelpers.badge(act, theme, "NOAA SWPC", theme.accentEmerald, (0x24 << 24) | (theme.accentEmerald & 0x00FFFFFF))));
+        double kpEff = liveNoaaKp >= 0.0 ? liveNoaaKp : 2.3;
         String kpStr = liveNoaaKp >= 0.0 ? String.format(Locale.US, "%.1f", liveNoaaKp) : "2–3";
-        String kpSub = liveNoaaKp >= 0.0 ? "Live Kp" : "Quiet";
+        String kpSub = kpEff < 3.0 ? "Quiet" : kpEff < 4.0 ? "Unsettled"
+                : kpEff < 5.0 ? "Active" : kpEff < 6.0 ? "G1 Minor Storm" : "G2+ Storm";
+        int activeKpSeg = Math.max(0, Math.min(8, (int) Math.floor(kpEff)));
         swCard.addView(theme.divider(act));
         swCard.addView(SkyViewHelpers.threeColRow(act,
                 SkyViewHelpers.metricTile(act, theme, Icon.AURORA, theme.accentEmerald, "Kp Index", kpStr, kpSub, theme.accentEmerald),
@@ -405,7 +408,7 @@ public final class ToolsTabController {
         for (int i = 0; i < kpColors.length; i++) {
             View seg = new View(act);
             seg.setBackground(theme.roundedRect(act, theme.tintColor(kpColors[i]),
-                    i == 2 ? theme.textPrimary : 0, 3));
+                    i == activeKpSeg ? theme.textPrimary : 0, 3));
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
             if (i > 0) slp.leftMargin = SkyTheme.dp(act, 3);
             seg.setLayoutParams(slp);
@@ -603,44 +606,26 @@ public final class ToolsTabController {
 
         LinearLayout bar = theme.createCard(act);
         bar.addView(theme.microLabel(act, "Filter Visibility"));
-        LinearLayout fWrap = new LinearLayout(act);
-        fWrap.setOrientation(LinearLayout.VERTICAL);
+        final String[] fLabels = {"All", "Above", "Alt ≥ 30°"};
+        LinearLayout fSeg = SkyViewHelpers.segmentedRow(act, theme, fLabels, h.minorFilter(), fi -> {
+            h.setMinorFilter(fi);
+            refreshFilteredCatalogs.run();
+        });
         LinearLayout.LayoutParams fwl = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         fwl.topMargin = SkyTheme.dp(act, 6);
-        fWrap.setLayoutParams(fwl);
-        final String[] fLabels = {"All", "Above", "Alt ≥ 30°"};
-        final Runnable[] rebuildF = new Runnable[1];
-        rebuildF[0] = () -> {
-            fWrap.removeAllViews();
-            fWrap.addView(SkyViewHelpers.segmentedRow(act, theme, fLabels, h.minorFilter(), fi -> {
-                h.hapticTick(fWrap);
-                h.setMinorFilter(fi);
-                rebuildF[0].run();
-                refreshFilteredCatalogs.run();
-            }));
-        };
-        rebuildF[0].run();
-        bar.addView(fWrap);
+        fSeg.setLayoutParams(fwl);
+        bar.addView(fSeg);
 
         TextView sortLbl = theme.microLabel(act, "Sort Order");
         sortLbl.setPadding(0, SkyTheme.dp(act, 12), 0, SkyTheme.dp(act, 6));
         bar.addView(sortLbl);
-        LinearLayout sWrap = new LinearLayout(act);
-        sWrap.setOrientation(LinearLayout.VERTICAL);
         final String[] sLabels = {"Mag", "Altitude", "Name"};
-        final Runnable[] rebuildS = new Runnable[1];
-        rebuildS[0] = () -> {
-            sWrap.removeAllViews();
-            sWrap.addView(SkyViewHelpers.segmentedRow(act, theme, sLabels, h.minorSort(), si -> {
-                h.hapticTick(sWrap);
-                h.setMinorSort(si);
-                rebuildS[0].run();
-                refreshFilteredCatalogs.run();
-            }));
-        };
-        rebuildS[0].run();
-        bar.addView(sWrap);
+        LinearLayout sSeg = SkyViewHelpers.segmentedRow(act, theme, sLabels, h.minorSort(), si -> {
+            h.setMinorSort(si);
+            refreshFilteredCatalogs.run();
+        });
+        bar.addView(sSeg);
         container.addView(bar);
 
         LinearLayout lunCard = theme.createCard(act);

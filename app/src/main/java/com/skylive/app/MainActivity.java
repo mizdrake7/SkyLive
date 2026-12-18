@@ -1090,8 +1090,10 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
             if (!tStr.contentEquals(heroWeatherTempTv.getText())) heroWeatherTempTv.setText(tStr);
         }
         if (heroWeatherMetaTv != null) {
-            String mStr = AstronomyMath.wmoLabel(weatherData.weatherCode)
-                    + " · Clouds " + weatherData.cloudCoverPct + "%";
+            String mStr = AstronomyMath.wmoSymbol(weatherData.weatherCode) + " "
+                    + AstronomyMath.wmoLabel(weatherData.weatherCode)
+                    + " · " + weatherData.cloudCoverPct + "% · "
+                    + Math.round(weatherData.windSpeedKmh) + " km/h";
             if (!mStr.contentEquals(heroWeatherMetaTv.getText())) heroWeatherMetaTv.setText(mStr);
         }
         if (heroSkyIndexBadgeTv != null) {

@@ -169,6 +169,14 @@ public final class AstronomyMath {
         return String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
     }
 
+    public static double localHourFraction(long utcMs, double tzHours) {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        cal.setTimeInMillis(utcMs + Math.round(tzHours * 3600000.0));
+        return cal.get(Calendar.HOUR_OF_DAY)
+                + cal.get(Calendar.MINUTE) / 60.0
+                + cal.get(Calendar.SECOND) / 3600.0;
+    }
+
     public static String formatIsoDayShort(String isoDate) {
         if (isoDate == null || isoDate.length() < 10) return "--";
         try {

@@ -252,7 +252,11 @@ public final class SkyViewHelpers {
                     : t.interactivePillDrawable(ctx, Color.TRANSPARENT, 0));
             seg.setClickable(true);
             seg.setFocusable(true);
-            seg.setOnClickListener(v -> listener.onSelect(idx));
+            seg.setOnClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                updateSegmentedRow(container, t, idx);
+                listener.onSelect(idx);
+            });
 
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
@@ -260,6 +264,22 @@ public final class SkyViewHelpers {
             container.addView(seg);
         }
         return container;
+    }
+
+    /** Updates active segment pill colors in place without rebuilding child views. */
+    public static void updateSegmentedRow(LinearLayout container, SkyTheme t, int activeIdx) {
+        if (container == null || t == null) return;
+        int count = container.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof TextView)) continue;
+            TextView seg = (TextView) child;
+            boolean active = (i == activeIdx);
+            seg.setTextColor(active ? t.onSecondaryContainer : t.textMuted);
+            seg.setBackground(active
+                    ? t.interactivePillDrawable(seg.getContext(), t.secondaryContainer, 0)
+                    : t.interactivePillDrawable(seg.getContext(), Color.TRANSPARENT, 0));
+        }
     }
 
     /** M3 Metric Tile with crisp optional header icon. */
@@ -372,6 +392,7 @@ public final class SkyViewHelpers {
         titlesCol.addView(titleTv);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView subTv = t.subtitleText(ctx, subtitle);
+            subTv.setTag("card_subtitle");
             subTv.setPadding(0, SkyTheme.dp(ctx, 3), 0, 0);
             titlesCol.addView(subTv);
         }
@@ -389,6 +410,14 @@ public final class SkyViewHelpers {
         }
         wrap.addView(top);
         return wrap;
+    }
+
+    public static void updateCardHeaderSubtitle(LinearLayout header, String subtitle) {
+        if (header == null) return;
+        View v = header.findViewWithTag("card_subtitle");
+        if (v instanceof TextView) {
+            ((TextView) v).setText(subtitle != null ? subtitle : "");
+        }
     }
 
     public static LinearLayout kvRow(Context ctx, SkyTheme t, String label, String value, int valueColor) {

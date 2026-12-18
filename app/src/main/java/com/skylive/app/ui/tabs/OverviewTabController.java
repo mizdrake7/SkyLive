@@ -9,6 +9,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.skylive.app.SkyViewHelpers;
 import com.skylive.app.model.AstronomyMath;
@@ -107,6 +108,11 @@ public final class OverviewTabController {
         int statusBadgeFg = (w.fallback && w.cachedFromDisk) ? theme.accentAmber : theme.accentEmerald;
         TextView heroLiveBadgeTv = SkyViewHelpers.badge(act, theme, statusBadgeTxt, statusBadgeFg,
                 (0x26 << 24) | (statusBadgeFg & 0x00FFFFFF));
+        heroLiveBadgeTv.setOnClickListener(v -> {
+            h.hapticTick(v);
+            Toast.makeText(act, "Refreshing live telemetry…", Toast.LENGTH_SHORT).show();
+            h.refreshAllLiveFeeds();
+        });
         heroTop.addView(heroLiveBadgeTv);
         heroCard.addView(heroTop);
 
