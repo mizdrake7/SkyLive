@@ -171,6 +171,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
     private String lastTopBarSubtitleStr = "";
     private View skyStatusDot;
     private TextView telemetryTopLine;
+    private TextView heroLiveBadgeTv;
     private TextView heroWeatherTempTv;
     private TextView heroWeatherMetaTv;
     private TextView heroSkyIndexBadgeTv;
@@ -182,6 +183,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
     private TextView heroAqiTv;
     private String lastTopLineStr = "";
     private int lastDotColor = 0;
+    private Boolean lastLiveBadgeCached = null;
 
     private TextView sunLiveAltAzTv;
     private TextView moonLiveAltAzTv;
@@ -445,17 +447,23 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
         static void register(Activity activity, Object cb) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     && cb instanceof android.window.OnBackInvokedCallback) {
-                activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                        (android.window.OnBackInvokedCallback) cb);
+                try {
+                    activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                            (android.window.OnBackInvokedCallback) cb);
+                } catch (Throwable ignored) {
+                }
             }
         }
 
         static void unregister(Activity activity, Object cb) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     && cb instanceof android.window.OnBackInvokedCallback) {
-                activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
-                        (android.window.OnBackInvokedCallback) cb);
+                try {
+                    activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                            (android.window.OnBackInvokedCallback) cb);
+                } catch (Throwable ignored) {
+                }
             }
         }
     }
@@ -477,6 +485,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
 
     @SuppressWarnings("deprecation")
     private void applySystemBars() {
+        if (getWindow() == null) return;
         getWindow().setBackgroundDrawable(new ColorDrawable(theme.bgRoot));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -527,8 +536,10 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
         lastTopBarSubtitleStr = "";
         lastTopLineStr = "";
         lastDotColor = 0;
+        lastLiveBadgeCached = null;
         topBarSubtitleTv = null;
         telemetryTopLine = null;
+        heroLiveBadgeTv = null;
         heroWeatherTempTv = null;
         heroWeatherMetaTv = null;
         heroSkyIndexBadgeTv = null;
@@ -995,11 +1006,9 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
                     if (cachedIss != null) issData = cachedIss;
                     if (cachedKp >= 0.0) liveNoaaKp = cachedKp;
                     updateHeaderTelemetry();
-                    tabCache[SkyCatalog.TAB_OVERVIEW] = null;
                     tabCache[SkyCatalog.TAB_WEATHER] = null;
                     tabCache[SkyCatalog.TAB_SPACE_TOOLS] = null;
-                    if (activeTab == SkyCatalog.TAB_OVERVIEW
-                            || activeTab == SkyCatalog.TAB_WEATHER
+                    if (activeTab == SkyCatalog.TAB_WEATHER
                             || activeTab == SkyCatalog.TAB_SPACE_TOOLS) {
                         showActiveTab(false);
                     }
@@ -1028,11 +1037,9 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
             issData = iss;
             if (kp >= 0.0) liveNoaaKp = kp;
             updateHeaderTelemetry();
-            tabCache[SkyCatalog.TAB_OVERVIEW] = null;
             tabCache[SkyCatalog.TAB_WEATHER] = null;
             tabCache[SkyCatalog.TAB_SPACE_TOOLS] = null;
-            if (activeTab == SkyCatalog.TAB_OVERVIEW
-                    || activeTab == SkyCatalog.TAB_WEATHER
+            if (activeTab == SkyCatalog.TAB_WEATHER
                     || activeTab == SkyCatalog.TAB_SPACE_TOOLS) {
                 showActiveTab(false);
             }
@@ -1057,6 +1064,16 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
         }
 
         if (telemetryTopLine == null) return;
+        if (heroLiveBadgeTv != null && weatherData != null) {
+            boolean isCached = weatherData.fallback && weatherData.cachedFromDisk;
+            if (lastLiveBadgeCached == null || lastLiveBadgeCached.booleanValue() != isCached) {
+                lastLiveBadgeCached = isCached;
+                int fg = isCached ? theme.accentAmber : theme.accentEmerald;
+                heroLiveBadgeTv.setText(isCached ? "CACHED" : "LIVE");
+                heroLiveBadgeTv.setTextColor(fg);
+                heroLiveBadgeTv.setBackground(theme.pillDrawable(this, (0x26 << 24) | (fg & 0x00FFFFFF), 0));
+            }
+        }
         if (skyStatusDot != null && dotColor != lastDotColor) {
             lastDotColor = dotColor;
             skyStatusDot.setBackground(theme.pillDrawable(this, dotColor, 0));
@@ -1401,13 +1418,14 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
 
     @Override
     public void bindOverviewLiveViews(
-            View dot, TextView topLine,
+            View dot, TextView topLine, TextView liveBadgeTv,
             TextView wTemp, TextView wMeta, TextView skyIdx,
             TextView sAlt, TextView lstTv,
             TextView srTv, TextView noonTv, TextView ssTv, TextView aqiTv,
             TextView sunAltAz, TextView moonAltAz, List<TextView> planets) {
         this.skyStatusDot = dot;
         this.telemetryTopLine = topLine;
+        this.heroLiveBadgeTv = liveBadgeTv;
         this.heroWeatherTempTv = wTemp;
         this.heroWeatherMetaTv = wMeta;
         this.heroSkyIndexBadgeTv = skyIdx;
@@ -1427,6 +1445,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
     public void onOverviewTelemetryBound() {
         lastTopLineStr = "";
         lastDotColor = 0;
+        lastLiveBadgeCached = null;
         updateHeaderTelemetry();
         updateOverviewLivePositions();
     }

@@ -98,7 +98,7 @@ public interface TabHostBridge {
     ArrayAdapter<String> themedSpinnerAdapter(String[] items);
 
     void bindOverviewLiveViews(
-            View skyStatusDot, TextView telemetryTopLine,
+            View skyStatusDot, TextView telemetryTopLine, TextView heroLiveBadgeTv,
             TextView heroWeatherTempTv, TextView heroWeatherMetaTv, TextView heroSkyIndexBadgeTv,
             TextView heroSunAltTv, TextView heroLstTv,
             TextView heroSunriseTv, TextView heroNoonTv, TextView heroSunsetTv, TextView heroAqiTv,

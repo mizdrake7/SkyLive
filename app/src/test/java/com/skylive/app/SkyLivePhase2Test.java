@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.skylive.app.data.SkyRepository;
 import com.skylive.app.model.AstronomyMath;
+import com.skylive.app.model.SkyCatalog;
 import com.skylive.app.model.SkyModels;
 import com.skylive.app.ui.SkyTheme;
 
@@ -128,5 +129,32 @@ public class SkyLivePhase2Test {
     public void emptyCollectionsHandledGracefullyInHelpers() {
         assertEquals("", AstronomyMath.buildMinutelySummary(Collections.emptyList()));
         assertTrue(AstronomyMath.buildAdvisories(null, null, false).isEmpty());
+    }
+
+    @Test
+    public void overviewLaunchTelemetry_runsCleanlyAcrossAllLocationsAndCatalog() {
+        long now = 1_750_000_000_000L;
+        for (SkyModels.PlaceLocation loc : SkyCatalog.LOCATION_PRESETS) {
+            SkyModels.WeatherData w = AstronomyMath.buildFallbackWeather(loc, now);
+            SkyModels.AirQualityData aq = AstronomyMath.buildFallbackAqi();
+            SkyModels.SunTimes st = AstronomyMath.computeSunTimes(loc.lat, loc.lon, loc.tzHours);
+            String dt = AstronomyMath.fmtLocalDateTime(now, loc.tzHours, loc.tzName);
+            String lst = AstronomyMath.fmtLST(AstronomyMath.getLSTDeg(now, loc.lon));
+            int score = AstronomyMath.computeStargazingScore(w.cloudCoverPct, w.humidityPct, aq.aod, 0.24);
+            assertTrue(st.sunrise != null && !st.sunrise.isEmpty());
+            assertTrue(st.transit != null && !st.transit.isEmpty());
+            assertTrue(st.sunset != null && !st.sunset.isEmpty());
+            assertTrue(dt != null && !dt.isEmpty());
+            assertTrue(lst != null && !lst.isEmpty());
+            assertTrue(score >= 0 && score <= 100);
+            for (SkyModels.CelestialObject p : SkyCatalog.PLANETS) {
+                SkyModels.HorizonPos hz = AstronomyMath.equatorialToHorizontal(p.raDeg, p.decDeg, loc.lat, loc.lon, now);
+                assertFalse(Double.isNaN(hz.altDeg));
+                assertFalse(Double.isNaN(hz.azDeg));
+                assertTrue(hz.compass != null && !hz.compass.isEmpty());
+            }
+        }
+        assertFalse(SkyCatalog.HIGHLIGHTS.isEmpty());
+        assertFalse(SkyCatalog.JUPITER_EVENTS.isEmpty());
     }
 }

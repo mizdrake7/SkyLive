@@ -105,8 +105,9 @@ public final class OverviewTabController {
 
         String statusBadgeTxt = (w.fallback && w.cachedFromDisk) ? "CACHED" : "LIVE";
         int statusBadgeFg = (w.fallback && w.cachedFromDisk) ? theme.accentAmber : theme.accentEmerald;
-        heroTop.addView(SkyViewHelpers.badge(act, theme, statusBadgeTxt, statusBadgeFg,
-                (0x26 << 24) | (statusBadgeFg & 0x00FFFFFF)));
+        TextView heroLiveBadgeTv = SkyViewHelpers.badge(act, theme, statusBadgeTxt, statusBadgeFg,
+                (0x26 << 24) | (statusBadgeFg & 0x00FFFFFF));
+        heroTop.addView(heroLiveBadgeTv);
         heroCard.addView(heroTop);
 
         // Hero Highlighted Dual Telemetry Modules
@@ -421,7 +422,7 @@ public final class OverviewTabController {
         container.addView(satCard);
 
         h.bindOverviewLiveViews(
-                skyStatusDot, telemetryTopLine,
+                skyStatusDot, telemetryTopLine, heroLiveBadgeTv,
                 heroWeatherTempTv, heroWeatherMetaTv, heroSkyIndexBadgeTv,
                 heroSunAltTv, heroLstTv,
                 heroSunriseTv, heroNoonTv, heroSunsetTv, heroAqiTv,
