@@ -1,6 +1,6 @@
-# SkyLive v1.1 — Web Observatory & Native Material 3 Android App
+# SkyLive v1.2 — Web Observatory & Native Material 3 Android App
 
-**SkyLive** combines a mobile-responsive, zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source native Android application (`minSdk 24`, `targetSdk 35`, `v1.1`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
+**SkyLive** combines a mobile-responsive, zero-build web observatory ([`index.html`](index.html)) with a lightweight, zero-dependency, open-source native Android application (`minSdk 24`, `targetSdk 35`, `v1.2`) built purely on the Android SDK — modeled after [SkyIndex](https://github.com/mizdrake7/SkyIndex).
 
 - **Live Web App (GitHub Pages):** https://mizdrake7.github.io/SkyLive/
 - **Native Android App (`app/`):** Material 3 dark/AMOLED/light UI, 60–120fps `Choreographer`-synced custom `Canvas` views, automatic GPS & Geocoder city resolution, offline caching, and zero third-party runtime libraries.
@@ -21,7 +21,7 @@
 - **`index.html` Mobile Scaling & AMOLED Mode**: Viewport safe-area insets (`env(safe-area-inset-*)`), responsive `clamp()` typography, `ResizeObserver` HiDPI canvases, and toggleable `data-theme="amoled"` persisted in `localStorage`.
 
 ### 3. Automatic Location & SkyIndex Weather / CAMS Air Quality
-- **Auto GPS & Worldwide Search (`LocationHelper`, `SkyDialogs`)**: Automatically detects device GPS location and resolves city/timezone via `Geocoder` + `TimeZone`, with instant worldwide Open-Meteo city search, presets, and custom coordinates.
+- **Auto GPS & Google-Style Location Autocomplete (`LocationHelper`, `SkyDialogs`)**: Automatically detects device GPS location, offers live debounced search-as-you-type autocomplete with recent searches, Open-Meteo + Photon OSM fallback, accurate IANA timezone offset resolution, and unified Jammu & Kashmir / Ladakh (`IN`) attribution.
 - **Animated Sky Hero (`AnimatedWeatherHeroView`)**: Lifecycle-aware `Choreographer` sky canvas with rain, snow, and twinkling starfield animations plus a 0–100 **Stargazing Sky Index**.
 - **Multi-Model Open-Meteo Forecasts & Charts (`HourlyChartView`, `TempRangeBarView`, `SunArcView`)**: Switch between `Best Match (Auto)`, `ECMWF IFS`, `NOAA GFS`, and `DWD ICON`, inspect 24h touch-scrubbable curves (**Temp**, **Clouds**, **Rain**, **Wind**, **UV**), CAMS AQI telemetry, 7-day / 14-day range bars, and parabolic daylight curves.
 
@@ -33,7 +33,7 @@
 - Pure-SDK 3D perspective projection on `Canvas` with pinch-to-zoom, touch-drag orbital rotation, variable simulation speeds (`1s = 1 day` to `1s = 1 year`), Saturn rings, and per-planet camera lock.
 
 ### 6. ISS Live Tracker, Space Weather & Observing Tools
-- **Live ISS Ground Track (`IssGroundTrackView`)**: Real-time orbital telemetry via WhereTheISS.at with orbital propagation fallback, observer marker, and visibility footprint.
+- **Live ISS Ground Track (`IssGroundTrackView`)**: Real-time orbital telemetry via WhereTheISS.at with orbital propagation fallback, updated world continent outlines & full India boundary (Jammu & Kashmir & Ladakh), observer marker, and visibility footprint.
 - **NOAA SWPC Space Weather & Deep-Space Probes**: Live planetary Kp index fetch + fallback, 10.7cm solar flux, aurora alerts, and JPL/DSN telemetry for Voyager 1 & 2, Europa Clipper, Juno, JWST, and Aditya-L1.
 - **Telescope & Eyepiece FOV Simulator (`EyepieceFovView`)**: Magnification, focal ratio, true FOV, exit pupil, Dawes' limit, and limiting magnitude with simulated reticle view, plus an interactive **Bortle Dark-Sky Scale Explorer**.
 

@@ -2,14 +2,20 @@ package com.skylive.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
 import android.os.Handler;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -35,9 +41,13 @@ import com.skylive.app.ui.SkyIconView;
 import com.skylive.app.ui.SkyIconView.Icon;
 import com.skylive.app.ui.SkyTheme;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Google Material 3 modal dialogs (28dp corner radius, 24dp padding, M3 pill action buttons)
@@ -485,73 +495,204 @@ public final class SkyDialogs {
         gpsStatusView.setPadding(0, SkyTheme.dp(activity, 8), 0, 0);
         root.addView(gpsStatusView);
 
-        // City Search via Open-Meteo Geocoding
-        root.addView(sectionLabel(t, "Search Any City Worldwide"));
+        // Google-Style Live Autocomplete Search Bar (with India/Kashmir normalization & timezone resolution)
+        root.addView(sectionLabel(t, "Search Any City or Region"));
 
-        LinearLayout searchRow = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
-        EditText cityInput = styledInput(t, "City (e.g. Mumbai, London, Cairo)...");
+        LinearLayout searchBar = new LinearLayout(activity);
+        searchBar.setOrientation(LinearLayout.HORIZONTAL);
+        searchBar.setGravity(Gravity.CENTER_VERTICAL);
+        searchBar.setBackground(t.pillDrawable(activity, t.bgInner,
+                (t.amoledBlack || t.lightTheme) ? t.border : t.cardBorder));
+        searchBar.setPadding(SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 2),
+                SkyTheme.dp(activity, 6), SkyTheme.dp(activity, 2));
+        searchBar.setMinimumHeight(SkyTheme.dp(activity, 50));
+
+        SkyIconView searchLeadIcon = new SkyIconView(activity, t, Icon.ACTION_SEARCH, t.accentSky, false);
+        LinearLayout.LayoutParams silp = new LinearLayout.LayoutParams(
+                SkyTheme.dp(activity, 18), SkyTheme.dp(activity, 18));
+        silp.rightMargin = SkyTheme.dp(activity, 10);
+        searchLeadIcon.setLayoutParams(silp);
+        searchBar.addView(searchLeadIcon);
+
+        EditText cityInput = new EditText(activity);
+        cityInput.setHint("Search Srinagar, Kashmir, Mumbai, London…");
+        cityInput.setHintTextColor(t.textDim);
+        cityInput.setTextColor(t.textPrimary);
+        cityInput.setTextSize(14f);
         cityInput.setSingleLine(true);
+        cityInput.setBackground(null);
         cityInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        cityInput.setPadding(0, SkyTheme.dp(activity, 10), 0, SkyTheme.dp(activity, 10));
+        cityInput.setMinHeight(SkyTheme.dp(activity, 46));
         cityInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button searchBtn = SkyViewHelpers.tonalButton(activity, t, "Search");
-        setMargins(searchBtn, 8, 0);
-        searchRow.addView(cityInput);
-        searchRow.addView(searchBtn);
-        root.addView(searchRow);
+        searchBar.addView(cityInput);
 
-        LinearLayout cityResults = new LinearLayout(activity);
-        cityResults.setOrientation(LinearLayout.VERTICAL);
-        root.addView(cityResults);
+        TextView clearBtn = new TextView(activity);
+        clearBtn.setText("✕");
+        clearBtn.setTextColor(t.textMuted);
+        clearBtn.setTextSize(15f);
+        clearBtn.setGravity(Gravity.CENTER);
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setBackground(t.interactivePillDrawable(activity, Color.TRANSPARENT, 0));
+        clearBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                SkyTheme.dp(activity, 44), SkyTheme.dp(activity, 44)));
+        searchBar.addView(clearBtn);
+        root.addView(searchBar);
 
-        cityInput.setOnEditorActionListener((tv, actionId, ev) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
-                searchBtn.performClick();
-                return true;
+        LinearLayout cityResultsCard = new LinearLayout(activity);
+        cityResultsCard.setOrientation(LinearLayout.VERTICAL);
+        cityResultsCard.setBackground(t.innerDrawable(activity));
+        LinearLayout.LayoutParams crcLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        crcLp.topMargin = SkyTheme.dp(activity, 8);
+        cityResultsCard.setLayoutParams(crcLp);
+        cityResultsCard.setVisibility(View.GONE);
+        root.addView(cityResultsCard);
+
+        final List<PlaceLocation> savedPlaces = repo.loadSavedPlaces();
+        final List<PlaceLocation> recentSearches = repo.loadRecentSearches();
+        final Set<String> savedKeys = new HashSet<>();
+        for (PlaceLocation sp : savedPlaces) savedKeys.add(sp.key());
+        final Set<String> recentKeys = new HashSet<>();
+        for (PlaceLocation rp : recentSearches) recentKeys.add(rp.key());
+
+        final AtomicInteger searchSeq = new AtomicInteger(0);
+        final Runnable[] pendingSearch = new Runnable[1];
+
+        final java.util.function.BiConsumer<String, List<PlaceLocation>> renderSuggestions = (query, list) -> {
+            cityResultsCard.removeAllViews();
+            if (list == null || list.isEmpty()) {
+                cityResultsCard.setVisibility(View.GONE);
+                return;
             }
-            return false;
-        });
+            cityResultsCard.setVisibility(View.VISIBLE);
+            String qTrim = query == null ? "" : query.trim();
+            if (qTrim.isEmpty()) {
+                TextView hdr = t.microLabel(activity, "Recent & Suggested");
+                hdr.setPadding(SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 10),
+                        SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 4));
+                cityResultsCard.addView(hdr);
+            }
+            int limit = Math.min(list.size(), 7);
+            for (int i = 0; i < limit; i++) {
+                PlaceLocation c = list.get(i);
+                if (i > 0) {
+                    View div = new View(activity);
+                    div.setBackgroundColor(t.cardBorder);
+                    div.setLayoutParams(new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, SkyTheme.dp(activity, 1))));
+                    cityResultsCard.addView(div);
+                }
+                boolean isRecent = recentKeys.contains(c.key());
+                boolean isSaved = savedKeys.contains(c.key());
+                String badge = isRecent ? "Recent" : (isSaved ? "Saved" : c.tzName);
+                cityResultsCard.addView(buildAutocompleteRow(t, c, qTrim, badge, () -> {
+                    dialog.dismiss();
+                    host.onLocationSelected(c);
+                }));
+            }
+        };
 
-        searchBtn.setOnClickListener(v -> {
-            String q = cityInput.getText().toString().trim();
-            if (q.length() < 2) return;
-            cityResults.removeAllViews();
-            TextView loading = t.subtitleText(activity, "Searching…");
-            loading.setPadding(0, SkyTheme.dp(activity, 6), 0, 0);
-            cityResults.addView(loading);
+        final java.util.function.Consumer<String> executeRemoteSearch = q -> {
+            final int seq = searchSeq.incrementAndGet();
+            List<PlaceLocation> localNow = SkyRepository.matchLocalPlaces(q, savedPlaces, recentSearches);
+            renderSuggestions.accept(q, localNow);
+            if (localNow.isEmpty()) {
+                cityResultsCard.setVisibility(View.VISIBLE);
+                TextView loading = t.subtitleText(activity, "Searching worldwide locations…");
+                loading.setPadding(SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 12),
+                        SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 12));
+                cityResultsCard.addView(loading);
+            }
             executor.execute(() -> {
                 try {
-                    List<PlaceLocation> found = repo.searchCities(q);
+                    List<PlaceLocation> remote = repo.searchCities(q);
+                    List<PlaceLocation> merged = new ArrayList<>();
+                    merged.addAll(localNow);
+                    merged.addAll(remote);
+                    List<PlaceLocation> deduped = SkyRepository.deduplicatePlaces(merged);
                     mainHandler.post(() -> {
-                        if (isActivityDead() || !dialog.isShowing()) return;
-                        cityResults.removeAllViews();
-                        if (found.isEmpty()) {
-                            cityResults.addView(t.subtitleText(activity, "No cities found."));
+                        if (isActivityDead() || !dialog.isShowing() || seq != searchSeq.get()) return;
+                        if (deduped.isEmpty()) {
+                            cityResultsCard.removeAllViews();
+                            cityResultsCard.setVisibility(View.VISIBLE);
+                            TextView emptyTv = t.subtitleText(activity, "No matching cities found.");
+                            emptyTv.setPadding(SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 12),
+                                    SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 12));
+                            cityResultsCard.addView(emptyTv);
                             return;
                         }
-                        for (PlaceLocation c : found) {
-                            Button b = makeListButton(t,
-                                    String.format(Locale.US, "%s (%.2f°, %.2f°)", c.name, c.lat, c.lon),
-                                    t.textPrimary);
-                            SkyViewHelpers.applyTabularNumerals(b);
-                            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                            blp.topMargin = SkyTheme.dp(activity, 6);
-                            b.setLayoutParams(blp);
-                            b.setOnClickListener(cv -> {
-                                dialog.dismiss();
-                                host.onLocationSelected(c);
-                            });
-                            cityResults.addView(b);
-                        }
+                        renderSuggestions.accept(q, deduped);
                     });
                 } catch (Exception e) {
                     mainHandler.post(() -> {
-                        if (isActivityDead() || !dialog.isShowing()) return;
-                        cityResults.removeAllViews();
-                        cityResults.addView(t.subtitleText(activity, "Offline — pick a preset or enter coordinates."));
+                        if (isActivityDead() || !dialog.isShowing() || seq != searchSeq.get()) return;
+                        if (localNow.isEmpty()) {
+                            cityResultsCard.removeAllViews();
+                            cityResultsCard.setVisibility(View.VISIBLE);
+                            TextView offTv = t.subtitleText(activity, "Offline — pick a preset or enter coordinates.");
+                            offTv.setPadding(SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 12),
+                                    SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 12));
+                            cityResultsCard.addView(offTv);
+                        }
                     });
                 }
             });
+        };
+
+        clearBtn.setOnClickListener(v -> {
+            if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+            searchSeq.incrementAndGet();
+            cityInput.setText("");
+            clearBtn.setVisibility(View.GONE);
+            renderSuggestions.accept("", recentSearches);
+        });
+
+        cityInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus && cityInput.getText().toString().trim().isEmpty() && !recentSearches.isEmpty()) {
+                renderSuggestions.accept("", recentSearches);
+            }
+        });
+
+        cityInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+                String q = s.toString().trim();
+                clearBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                if (q.isEmpty()) {
+                    searchSeq.incrementAndGet();
+                    renderSuggestions.accept("", recentSearches);
+                    return;
+                }
+                List<PlaceLocation> local = SkyRepository.matchLocalPlaces(q, savedPlaces, recentSearches);
+                renderSuggestions.accept(q, local);
+                if (q.length() < 2) {
+                    searchSeq.incrementAndGet();
+                    return;
+                }
+                pendingSearch[0] = () -> {
+                    if (!isActivityDead() && dialog.isShowing()) {
+                        executeRemoteSearch.accept(q);
+                    }
+                };
+                mainHandler.postDelayed(pendingSearch[0], 280L);
+            }
+        });
+
+        cityInput.setOnEditorActionListener((tv, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+                String q = cityInput.getText().toString().trim();
+                if (q.length() >= 2) {
+                    executeRemoteSearch.accept(q);
+                }
+                return true;
+            }
+            return false;
         });
 
         // Saved Places
@@ -638,7 +779,23 @@ public final class SkyDialogs {
         flp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_LG);
         footer.setLayoutParams(flp);
 
+        Button openMapBtn = SkyViewHelpers.tonalButton(activity, t, "View Map");
+        openMapBtn.setOnClickListener(v -> {
+            try {
+                double lat = Double.parseDouble(latIn.getText().toString().trim());
+                double lon = Double.parseDouble(lonIn.getText().toString().trim());
+                String nm = nameIn.getText().toString().trim();
+                String uriStr = String.format(Locale.US, "geo:%.4f,%.4f?q=%.4f,%.4f(%s)",
+                        lat, lon, lat, lon, Uri.encode(nm.isEmpty() ? "Observer" : nm));
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)));
+            } catch (Exception e) {
+                Toast.makeText(activity, "No map app or invalid coordinates", Toast.LENGTH_SHORT).show();
+            }
+        });
+        footer.addView(openMapBtn);
+
         Button cancel = SkyViewHelpers.outlinedButton(activity, t, "Cancel");
+        setMargins(cancel, 8, 0);
         cancel.setOnClickListener(v -> dialog.dismiss());
         Button apply = SkyViewHelpers.filledButton(activity, t, "Apply");
         setMargins(apply, 8, 0);
@@ -660,11 +817,91 @@ public final class SkyDialogs {
         root.addView(footer);
 
         dialog.setOnDismissListener(d -> {
+            if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+            searchSeq.incrementAndGet();
             gpsStatusView = null;
             if (activeLocationDialog == dialog) activeLocationDialog = null;
         });
         styleDialogWindow(dialog, true);
         dialog.show();
+    }
+
+    private View buildAutocompleteRow(
+            SkyTheme t, PlaceLocation place, String query, String badgeText, Runnable onClick) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setBackground(t.rippleRoundedRect(activity, Color.TRANSPARENT, 0, 10f));
+        int px = SkyTheme.dp(activity, 12);
+        int py = SkyTheme.dp(activity, 10);
+        row.setPadding(px, py, px, py);
+        row.setMinimumHeight(SkyTheme.dp(activity, 52));
+        row.setOnClickListener(v -> onClick.run());
+
+        boolean isRecent = "Recent".equals(badgeText);
+        SkyIconView pin = new SkyIconView(activity, t,
+                isRecent ? Icon.TELEMETRY_CLOCK : Icon.LOCATION_PIN,
+                isRecent ? t.textMuted : t.accentSky, false);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                SkyTheme.dp(activity, 18), SkyTheme.dp(activity, 18));
+        plp.rightMargin = SkyTheme.dp(activity, 10);
+        pin.setLayoutParams(plp);
+        row.addView(pin);
+
+        int comma = place.name.indexOf(',');
+        String primary = comma > 0 ? place.name.substring(0, comma).trim() : place.name;
+        String region = comma > 0 ? place.name.substring(comma + 1).trim() : "";
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(highlightQuerySpan(primary, query, t.accentSky));
+        titleTv.setTextColor(t.textPrimary);
+        titleTv.setTextSize(13.5f);
+        titleTv.setMaxLines(1);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setIncludeFontPadding(false);
+        textCol.addView(titleTv);
+
+        TextView subTv = new TextView(activity);
+        String coordStr = String.format(Locale.US, "%.2f°, %.2f°", place.lat, place.lon);
+        subTv.setText(region.isEmpty() ? coordStr : region + " · " + coordStr);
+        subTv.setTextColor(t.textMuted);
+        subTv.setTextSize(11f);
+        subTv.setMaxLines(1);
+        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        subTv.setPadding(0, SkyTheme.dp(activity, 2), 0, 0);
+        SkyViewHelpers.applyTabularNumerals(subTv);
+        textCol.addView(subTv);
+
+        row.addView(textCol);
+
+        if (badgeText != null && !badgeText.isEmpty()) {
+            TextView badge = SkyViewHelpers.badge(activity, t, badgeText,
+                    isRecent ? t.textMuted : t.accentSky, t.bgCard);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = SkyTheme.dp(activity, 8);
+            badge.setLayoutParams(blp);
+            row.addView(badge);
+        }
+        return row;
+    }
+
+    private CharSequence highlightQuerySpan(String text, String query, int accentColor) {
+        if (text == null) return "";
+        if (query == null || query.isEmpty()) return text;
+        int idx = text.toLowerCase(Locale.US).indexOf(query.toLowerCase(Locale.US));
+        if (idx < 0) return text;
+        SpannableStringBuilder ssb = new SpannableStringBuilder(text);
+        int end = Math.min(text.length(), idx + query.length());
+        ssb.setSpan(new ForegroundColorSpan(accentColor), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ssb.setSpan(new StyleSpan(Typeface.BOLD), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return ssb;
     }
 
     private void setMargins(View v, int leftDp, int topDp) {

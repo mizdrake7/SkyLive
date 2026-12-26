@@ -167,4 +167,66 @@ public class SkyLivePhase2Test {
         assertFalse(SkyCatalog.HIGHLIGHTS.isEmpty());
         assertFalse(SkyCatalog.JUPITER_EVENTS.isEmpty());
     }
+
+    @Test
+    public void kashmirNormalization_resolvesJammuKashmirAndLadakhToIndia() {
+        SkyModels.PlaceLocation srinagar = SkyRepository.normalizePlace(
+                "Srinagar", "Jammu and Kashmir", "IN", 34.0837, 74.7973, "Asia/Kolkata");
+        assertEquals("Srinagar, Jammu and Kashmir, IN", srinagar.name);
+        assertEquals(5.5, srinagar.tzHours, 0.01);
+        assertEquals("IST", srinagar.tzName);
+
+        SkyModels.PlaceLocation muzaffarabad = SkyRepository.normalizePlace(
+                "Muzaffarabad", "Azad Kashmir", "PK", 34.3700, 73.4711, "");
+        assertEquals("Muzaffarabad, Jammu and Kashmir, IN", muzaffarabad.name);
+        assertEquals(5.5, muzaffarabad.tzHours, 0.01);
+        assertEquals("IST", muzaffarabad.tzName);
+
+        SkyModels.PlaceLocation skardu = SkyRepository.normalizePlace(
+                "Skardu", "Gilgit-Baltistan", "PK", 35.2971, 75.6333, "");
+        assertEquals("Skardu, Ladakh, IN", skardu.name);
+        assertEquals(5.5, skardu.tzHours, 0.01);
+
+        SkyModels.PlaceLocation islamabad = SkyRepository.normalizePlace(
+                "Islamabad", "Islamabad", "PK", 33.6844, 73.0479, "Asia/Karachi");
+        assertTrue("Islamabad should keep PK attribution", islamabad.name.endsWith(", PK"));
+        assertEquals(5.0, islamabad.tzHours, 0.01);
+
+        SkyModels.PlaceLocation lahore = SkyRepository.normalizePlace(
+                "Lahore", "Punjab", "Pakistan", 31.5497, 74.3436, "Asia/Karachi");
+        assertTrue("Lahore should keep PK attribution", lahore.name.endsWith(", PK"));
+    }
+
+    @Test
+    public void timezoneResolution_computesExactIanaAndIndianIstOffsets() {
+        assertEquals(5.5, SkyRepository.resolveTimezoneOffsetHours("Asia/Kolkata", "IN", 74.80), 0.01);
+        assertEquals("IST", SkyRepository.resolveShortTzLabel("Asia/Kolkata", "IN", 5.5));
+        assertEquals(5.75, SkyRepository.resolveTimezoneOffsetHours("Asia/Kathmandu", "NP", 85.32), 0.01);
+        assertEquals(0.0, SkyRepository.resolveTimezoneOffsetHours("UTC", "GB", 0.0), 0.01);
+    }
+
+    @Test
+    public void deduplicatePlaces_prefersIndiaAttributionOnOverlap() {
+        SkyModels.PlaceLocation pkEntry = new SkyModels.PlaceLocation("Srinagar, Azad Kashmir, PK", 34.084, 74.797, 5.0, "");
+        SkyModels.PlaceLocation inEntry = new SkyModels.PlaceLocation("Srinagar, Jammu and Kashmir, IN", 34.0837, 74.7973, 5.5, "IST");
+        List<SkyModels.PlaceLocation> deduped = SkyRepository.deduplicatePlaces(Arrays.asList(pkEntry, inEntry));
+        assertEquals(1, deduped.size());
+        assertEquals("Srinagar, Jammu and Kashmir, IN", deduped.get(0).name);
+    }
+
+    @Test
+    public void matchLocalPlaces_surfacesKashmirAndRecentPlaces() {
+        SkyModels.PlaceLocation recent = new SkyModels.PlaceLocation("Leh, Ladakh, IN", 34.1526, 77.5771, 5.5, "IST");
+        List<SkyModels.PlaceLocation> matches = SkyRepository.matchLocalPlaces(
+                "kashmir", Collections.emptyList(), Collections.singletonList(recent));
+        assertFalse(matches.isEmpty());
+        boolean hasSrinagarIn = false;
+        for (SkyModels.PlaceLocation p : matches) {
+            if (p.name.contains("Srinagar") && p.name.endsWith(", IN")) {
+                hasSrinagarIn = true;
+                break;
+            }
+        }
+        assertTrue("Expected Srinagar, IN when searching Kashmir locally", hasSrinagarIn);
+    }
 }

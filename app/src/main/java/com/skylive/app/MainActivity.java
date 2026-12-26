@@ -1191,6 +1191,7 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
 
     @Override
     public void onLocationSelected(PlaceLocation loc) {
+        if (loc != null) repo.addRecentSearch(loc);
         applyNewLocation(loc, false);
     }
 
@@ -1264,12 +1265,20 @@ public class MainActivity extends Activity implements SkyDialogs.Host, LocationH
                 if (city == null || city.trim().isEmpty()) city = a.getAdminArea();
                 String cc = a.getCountryCode();
                 if (city == null || city.trim().isEmpty()) return;
-                final String resolved = (cc != null && !cc.trim().isEmpty())
-                        ? city.trim() + ", " + cc.trim() : city.trim();
+                PlaceLocation norm = SkyRepository.normalizePlace(
+                        city.trim(),
+                        a.getAdminArea(),
+                        cc,
+                        lat,
+                        lon,
+                        TimeZone.getDefault().getID());
+                final String resolved = norm.name;
+                final double resolvedTz = norm.tzHours;
+                final String resolvedTzName = norm.tzName;
                 mainHandler.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (Math.abs(activeLocation.lat - lat) < 0.002 && Math.abs(activeLocation.lon - lon) < 0.002) {
-                        activeLocation = new PlaceLocation(resolved, lat, lon, tz, "");
+                        activeLocation = new PlaceLocation(resolved, lat, lon, resolvedTz, resolvedTzName);
                         repo.saveActiveLocation(activeLocation);
                         appPrefs.edit().putBoolean(KEY_LOC_IS_GPS, true).apply();
                         lastTopBarSubtitleStr = "";

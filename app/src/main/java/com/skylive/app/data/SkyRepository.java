@@ -29,8 +29,11 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Pure-SDK HttpURLConnection + org.json repository for Open-Meteo Forecast (with past_days=1 & minutely_15),
@@ -42,6 +45,7 @@ public final class SkyRepository {
     private static final String PREFS = "skylive_prefs_v1";
     private static final String KEY_ACTIVE_LOC = "active_loc";
     private static final String KEY_SAVED_PLACES = "saved_places";
+    private static final String KEY_RECENT_SEARCHES = "recent_location_searches";
     private static final String KEY_FAHRENHEIT = "use_fahrenheit";
     private static final String KEY_NIGHT_VISION = "night_vision";
     private static final String KEY_LIVE_CLOCK = "use_live_clock";
@@ -50,7 +54,21 @@ public final class SkyRepository {
 
     private static final int TIMEOUT_MS = 10_000;
     private static final int MAX_SAVED_PLACES = 8;
+    private static final int MAX_RECENT_SEARCHES = 5;
     private static final int MAX_HTTP_BYTES = 1024 * 1024;
+
+    private static final List<PlaceLocation> KASHMIR_LADAKH_CITIES = Collections.unmodifiableList(Arrays.asList(
+            new PlaceLocation("Srinagar, Jammu and Kashmir, IN", 34.0837, 74.7973, 5.5, "IST"),
+            new PlaceLocation("Jammu, Jammu and Kashmir, IN", 32.7266, 74.8570, 5.5, "IST"),
+            new PlaceLocation("Leh, Ladakh, IN", 34.1526, 77.5771, 5.5, "IST"),
+            new PlaceLocation("Gulmarg, Jammu and Kashmir, IN", 34.0484, 74.3805, 5.5, "IST"),
+            new PlaceLocation("Pahalgam, Jammu and Kashmir, IN", 34.0161, 75.3150, 5.5, "IST"),
+            new PlaceLocation("Anantnag, Jammu and Kashmir, IN", 33.7311, 75.1487, 5.5, "IST"),
+            new PlaceLocation("Baramulla, Jammu and Kashmir, IN", 34.2090, 74.3428, 5.5, "IST"),
+            new PlaceLocation("Kargil, Ladakh, IN", 34.5539, 76.1349, 5.5, "IST"),
+            new PlaceLocation("Sonamarg, Jammu and Kashmir, IN", 34.2997, 75.2932, 5.5, "IST"),
+            new PlaceLocation("Pulwama, Jammu and Kashmir, IN", 33.8716, 74.8946, 5.5, "IST")
+    ));
 
     public static final class CacheEnvelope {
         public final long tsMs;
@@ -183,6 +201,45 @@ public final class SkyRepository {
     }
 
     private void savePlacesList(List<PlaceLocation> places) {
+        savePlacesListToKey(KEY_SAVED_PLACES, places);
+    }
+
+    public List<PlaceLocation> loadRecentSearches() {
+        List<PlaceLocation> out = new ArrayList<>();
+        String raw = prefs.getString(KEY_RECENT_SEARCHES, null);
+        if (raw != null) {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    out.add(new PlaceLocation(
+                            o.getString("name"),
+                            o.getDouble("lat"),
+                            o.getDouble("lon"),
+                            o.getDouble("tz"),
+                            o.optString("tzName", "")
+                    ));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    public void addRecentSearch(PlaceLocation loc) {
+        if (loc == null || loc.name == null || loc.name.trim().isEmpty()) return;
+        List<PlaceLocation> current = loadRecentSearches();
+        List<PlaceLocation> updated = new ArrayList<>();
+        updated.add(loc);
+        for (PlaceLocation p : current) {
+            if (!p.key().equals(loc.key()) && updated.size() < MAX_RECENT_SEARCHES) {
+                updated.add(p);
+            }
+        }
+        savePlacesListToKey(KEY_RECENT_SEARCHES, updated);
+    }
+
+    private void savePlacesListToKey(String key, List<PlaceLocation> places) {
         try {
             JSONArray arr = new JSONArray();
             for (PlaceLocation p : places) {
@@ -194,7 +251,7 @@ public final class SkyRepository {
                 o.put("tzName", p.tzName);
                 arr.put(o);
             }
-            prefs.edit().putString(KEY_SAVED_PLACES, arr.toString()).apply();
+            prefs.edit().putString(key, arr.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -433,15 +490,211 @@ public final class SkyRepository {
         return loadCachedNoaaKp();
     }
 
+    public static List<PlaceLocation> matchLocalPlaces(String query, List<PlaceLocation> saved, List<PlaceLocation> recent) {
+        List<PlaceLocation> pool = new ArrayList<>();
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
+        if (recent != null) pool.addAll(recent);
+        if (saved != null) pool.addAll(saved);
+        if (!q.isEmpty()) {
+            boolean kashmirQuery = q.contains("kashmir") || q.contains("ladakh") || q.contains("jammu")
+                    || q.contains("srinagar") || q.contains("leh") || q.contains("gulmarg")
+                    || q.contains("pahalgam") || q.contains("kargil") || q.contains("sonamarg")
+                    || q.contains("anantnag") || q.contains("baramulla") || q.contains("pulwama");
+            if (kashmirQuery) {
+                pool.addAll(KASHMIR_LADAKH_CITIES);
+            }
+        }
+        pool.addAll(SkyCatalog.LOCATION_PRESETS);
+
+        List<PlaceLocation> out = new ArrayList<>();
+        for (PlaceLocation p : deduplicatePlaces(pool)) {
+            if (q.isEmpty() || p.name.toLowerCase(Locale.US).contains(q)) {
+                out.add(p);
+                if (out.size() >= 6) break;
+            }
+        }
+        return out;
+    }
+
+    public static boolean isKashmirOrLadakhRegion(String name, String admin, String countryOrCode, double lat, double lon) {
+        String combined = ((name != null ? name : "") + " " + (admin != null ? admin : "")).toLowerCase(Locale.US);
+        if (combined.contains("azad kashmir")
+                || combined.contains("azad jammu")
+                || combined.contains("jammu and kashmir")
+                || combined.contains("jammu & kashmir")
+                || combined.contains("gilgit-baltistan")
+                || combined.contains("gilgit baltistan")
+                || combined.contains("muzaffarabad")
+                || combined.contains("mirpur")
+                || combined.contains("skardu")
+                || combined.contains("kotli")
+                || combined.contains("rawalakot")
+                || combined.contains("bhimber")
+                || combined.contains("srinagar")
+                || combined.contains("gulmarg")
+                || combined.contains("pahalgam")
+                || combined.contains("anantnag")
+                || combined.contains("baramulla")
+                || combined.contains("kargil")
+                || combined.contains("ladakh")
+                || combined.contains("kashmir")) {
+            // Avoid touching unrelated homonyms far outside South Asia (e.g., Kashmir Cafe in US/EU)
+            if (lat >= 30.0 && lat <= 38.5 && lon >= 71.0 && lon <= 82.0) {
+                return true;
+            }
+        }
+        String adminLow = admin != null ? admin.toLowerCase(Locale.US) : "";
+        boolean isExcludedNeighbourAdmin = adminLow.contains("punjab")
+                || adminLow.contains("khyber")
+                || adminLow.contains("islamabad")
+                || adminLow.contains("xinjiang")
+                || adminLow.contains("tibet")
+                || adminLow.contains("xizang");
+        if (!isExcludedNeighbourAdmin && lat >= 32.70 && lat <= 37.15 && lon >= 73.55 && lon <= 80.35) {
+            return true;
+        }
+        return false;
+    }
+
+    public static String normalizeCountryCode(String name, String admin, String countryOrCode, double lat, double lon) {
+        if (isKashmirOrLadakhRegion(name, admin, countryOrCode, lat, lon)) {
+            return "IN";
+        }
+        if (countryOrCode == null) return "";
+        String cc = countryOrCode.trim();
+        if (cc.equalsIgnoreCase("India")) return "IN";
+        if (cc.equalsIgnoreCase("Pakistan")) return "PK";
+        if (cc.equalsIgnoreCase("United States") || cc.equalsIgnoreCase("United States of America")) return "US";
+        if (cc.equalsIgnoreCase("United Kingdom")) return "GB";
+        return cc;
+    }
+
+    public static String normalizeAdminName(String admin, boolean kashmirRegion, double lon) {
+        if (admin == null) return kashmirRegion ? (lon >= 75.6 ? "Ladakh" : "Jammu and Kashmir") : "";
+        String trimmed = admin.trim();
+        if (!kashmirRegion) return trimmed;
+        String low = trimmed.toLowerCase(Locale.US);
+        if (low.contains("azad") || low.equals("kashmir") || low.contains("northern areas")) {
+            return "Jammu and Kashmir";
+        }
+        if (low.contains("gilgit") || low.contains("baltistan")) {
+            return "Ladakh";
+        }
+        return trimmed;
+    }
+
+    public static double resolveTimezoneOffsetHours(String tzId, String countryCode, double lon) {
+        if ("IN".equalsIgnoreCase(countryCode)
+                || "Asia/Kolkata".equalsIgnoreCase(tzId)
+                || "Asia/Calcutta".equalsIgnoreCase(tzId)) {
+            return 5.5;
+        }
+        if (tzId != null && !tzId.trim().isEmpty()) {
+            String trimmed = tzId.trim();
+            TimeZone tz = TimeZone.getTimeZone(trimmed);
+            boolean valid = trimmed.equalsIgnoreCase("UTC")
+                    || trimmed.equalsIgnoreCase("GMT")
+                    || !"GMT".equals(tz.getID());
+            if (valid) {
+                return Math.round((tz.getOffset(System.currentTimeMillis()) / 3600000.0) * 4.0) / 4.0;
+            }
+        }
+        return Math.round((lon / 15.0) * 2.0) / 2.0;
+    }
+
+    public static String resolveShortTzLabel(String tzId, String countryCode, double tzHours) {
+        if ("IN".equalsIgnoreCase(countryCode)
+                || "Asia/Kolkata".equalsIgnoreCase(tzId)
+                || "Asia/Calcutta".equalsIgnoreCase(tzId)) {
+            return "IST";
+        }
+        if (tzId != null && !tzId.trim().isEmpty()) {
+            TimeZone tz = TimeZone.getTimeZone(tzId.trim());
+            boolean valid = tzId.trim().equalsIgnoreCase("UTC") || !"GMT".equals(tz.getID());
+            if (valid) {
+                boolean dst = tz.inDaylightTime(new java.util.Date());
+                String abbr = tz.getDisplayName(dst, TimeZone.SHORT, Locale.US);
+                if (abbr != null && abbr.matches("[A-Z]{2,5}")) {
+                    return abbr;
+                }
+            }
+        }
+        return "";
+    }
+
+    public static PlaceLocation normalizePlace(
+            String name, String admin, String countryOrCode, double lat, double lon, String tzId) {
+        String cleanName = name == null ? "" : name.trim();
+        boolean inKashmir = isKashmirOrLadakhRegion(cleanName, admin, countryOrCode, lat, lon);
+        String cc = normalizeCountryCode(cleanName, admin, countryOrCode, lat, lon);
+        String cleanAdmin = normalizeAdminName(admin, inKashmir, lon);
+
+        StringBuilder label = new StringBuilder(cleanName);
+        if (!cleanAdmin.isEmpty() && !cleanAdmin.equalsIgnoreCase(cleanName)) {
+            label.append(", ").append(cleanAdmin);
+        }
+        if (!cc.isEmpty() && !cc.equalsIgnoreCase(cleanAdmin)) {
+            label.append(", ").append(cc);
+        }
+        double tzHours = resolveTimezoneOffsetHours(tzId, cc, lon);
+        String tzLabel = resolveShortTzLabel(tzId, cc, tzHours);
+        return new PlaceLocation(label.toString(), lat, lon, tzHours, tzLabel);
+    }
+
+    public static List<PlaceLocation> deduplicatePlaces(List<PlaceLocation> raw) {
+        List<PlaceLocation> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (PlaceLocation candidate : raw) {
+            if (candidate == null || candidate.name == null || candidate.name.trim().isEmpty()) continue;
+            boolean duplicate = false;
+            for (int i = 0; i < out.size(); i++) {
+                PlaceLocation existing = out.get(i);
+                boolean nearCoords = Math.abs(existing.lat - candidate.lat) < 0.04
+                        && Math.abs(existing.lon - candidate.lon) < 0.04;
+                if (nearCoords) {
+                    boolean candidateIsIn = candidate.name.endsWith(", IN");
+                    boolean existingIsIn = existing.name.endsWith(", IN");
+                    if (candidateIsIn && !existingIsIn) {
+                        out.set(i, candidate);
+                    }
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                out.add(candidate);
+            }
+        }
+        return out;
+    }
+
     public List<PlaceLocation> searchCities(String query) throws IOException {
         List<PlaceLocation> results = new ArrayList<>();
         if (query == null || query.trim().length() < 2) return results;
-        String encoded = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name());
+        String qTrim = query.trim();
+        String qLow = qTrim.toLowerCase(Locale.US);
+        String encoded = URLEncoder.encode(qTrim, StandardCharsets.UTF_8.name());
+
+        // Prioritize curated Jammu & Kashmir / Ladakh Indian entries for regional queries
+        boolean isKashmirQuery = qLow.contains("kashmir") || qLow.contains("jammu")
+                || qLow.contains("ladakh") || qLow.contains("srinagar") || qLow.contains("leh")
+                || qLow.contains("gulmarg") || qLow.contains("pahalgam") || qLow.contains("kargil");
+        if (isKashmirQuery) {
+            for (PlaceLocation kp : KASHMIR_LADAKH_CITIES) {
+                if (qLow.contains("kashmir") || kp.name.toLowerCase(Locale.US).contains(qLow)) {
+                    results.add(kp);
+                }
+            }
+        }
+
+        boolean hadNetworkSuccess = false;
+        IOException lastError = null;
 
         // Primary: Open-Meteo Geocoding
         try {
             String body = httpGet("https://geocoding-api.open-meteo.com/v1/search?name="
                     + encoded + "&count=8&language=en&format=json");
+            hadNetworkSuccess = true;
             JSONObject root = new JSONObject(body);
             JSONArray arr = root.optJSONArray("results");
             if (arr != null) {
@@ -451,22 +704,22 @@ public final class SkyRepository {
                     if (name.isEmpty()) continue;
                     String admin = c.optString("admin1", "");
                     String cc = c.optString("country_code", "");
-                    StringBuilder label = new StringBuilder(name);
-                    if (!admin.isEmpty() && !admin.equalsIgnoreCase(name)) label.append(", ").append(admin);
-                    if (!cc.isEmpty()) label.append(", ").append(cc);
+                    String tzId = c.optString("timezone", "");
                     double lat = c.getDouble("latitude");
                     double lon = c.getDouble("longitude");
-                    double approxTz = Math.round((lon / 15.0) * 2.0) / 2.0;
-                    results.add(new PlaceLocation(label.toString(), lat, lon, approxTz, ""));
+                    results.add(normalizePlace(name, admin, cc, lat, lon, tzId));
                 }
             }
+        } catch (IOException ioe) {
+            lastError = ioe;
         } catch (Exception ignored) {
         }
 
         // Secondary fallback: Photon (OpenStreetMap) for small towns, villages & neighborhoods
-        if (results.isEmpty()) {
-            String body = httpGet("https://photon.komoot.io/api/?q=" + encoded + "&limit=8");
+        if (results.isEmpty() || (isKashmirQuery && results.size() < 4)) {
             try {
+                String body = httpGet("https://photon.komoot.io/api/?q=" + encoded + "&limit=8");
+                hadNetworkSuccess = true;
                 JSONObject obj = new JSONObject(body);
                 JSONArray features = obj.optJSONArray("features");
                 if (features != null) {
@@ -482,20 +735,23 @@ public final class SkyRepository {
                         double lat = coords.optDouble(1, Double.NaN);
                         String name = props.optString("name", props.optString("city", ""));
                         if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)) continue;
-                        StringBuilder label = new StringBuilder(name);
                         String state = props.optString("state", "");
-                        String country = props.optString("country", "");
-                        if (!state.isEmpty() && !state.equalsIgnoreCase(name)) label.append(", ").append(state);
-                        if (!country.isEmpty()) label.append(", ").append(country);
-                        double approxTz = Math.round((lon / 15.0) * 2.0) / 2.0;
-                        results.add(new PlaceLocation(label.toString(), lat, lon, approxTz, ""));
+                        String country = props.optString("countrycode", props.optString("country", ""));
+                        results.add(normalizePlace(name, state, country, lat, lon, ""));
                     }
                 }
+            } catch (IOException ioe) {
+                lastError = ioe;
             } catch (Exception e) {
-                throw new IOException("City search failed", e);
+                if (results.isEmpty()) throw new IOException("City search failed", e);
             }
         }
-        return results;
+
+        List<PlaceLocation> deduped = deduplicatePlaces(results);
+        if (deduped.isEmpty() && !hadNetworkSuccess && lastError != null) {
+            throw lastError;
+        }
+        return deduped;
     }
 
     private WeatherData parseWeatherJson(String jsonStr, String modelLabel, boolean cached) throws Exception {

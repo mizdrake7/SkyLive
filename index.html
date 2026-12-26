@@ -1054,14 +1054,16 @@
         <div id="detectLocationStatus" class="hidden text-[11px] text-center text-amber-300"></div>
       </div>
 
-      <!-- Live City Search via Open-Meteo Geocoding -->
+      <!-- Google-Style Live Location Autocomplete -->
       <div class="space-y-1.5">
-        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Search Any City Worldwide</div>
-        <div class="flex gap-1.5">
-          <input id="citySearchInput" type="text" placeholder="Type city (e.g. Mumbai, London, Cairo)..." class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
-          <button id="citySearchBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-sky-300 font-medium shrink-0">Search</button>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Search Any City or Region</div>
+        <div class="relative flex items-center rounded-full bg-slate-900 border border-slate-700 focus-within:border-sky-500 px-3 py-1 transition-colors">
+          <i data-lucide="search" class="w-4 h-4 text-sky-400 shrink-0 mr-2"></i>
+          <input id="citySearchInput" type="text" autocomplete="off" placeholder="Search Srinagar, Kashmir, Mumbai, London…" class="w-full py-1 bg-transparent text-xs text-white focus:outline-none placeholder-slate-500" />
+          <button id="citySearchClearBtn" type="button" aria-label="Clear search" class="hidden w-7 h-7 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center shrink-0 text-sm">✕</button>
+          <button id="citySearchBtn" type="button" class="ml-1 px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 font-medium shrink-0">Go</button>
         </div>
-        <div id="citySearchResults" class="hidden space-y-1 max-h-36 overflow-y-auto"></div>
+        <div id="citySearchResults" class="hidden rounded-xl bg-slate-950/90 border border-slate-800 divide-y divide-slate-800/70 max-h-52 overflow-y-auto shadow-xl"></div>
       </div>
 
       <div class="space-y-1.5">
@@ -1110,6 +1112,119 @@
     // =========================================================================
     const BASE_UTC_MS = Date.UTC(2026, 11, 3, 15, 24, 24);
     const LAHIRI_AYANAMSA_DEG = 24.2236;
+
+    const KASHMIR_LADAKH_CITIES = [
+      { name: 'Srinagar, Jammu and Kashmir, IN', lat: 34.0837, lon: 74.7973, tz: 5.5, tzName: 'IST' },
+      { name: 'Jammu, Jammu and Kashmir, IN', lat: 32.7266, lon: 74.8570, tz: 5.5, tzName: 'IST' },
+      { name: 'Leh, Ladakh, IN', lat: 34.1526, lon: 77.5771, tz: 5.5, tzName: 'IST' },
+      { name: 'Gulmarg, Jammu and Kashmir, IN', lat: 34.0484, lon: 74.3805, tz: 5.5, tzName: 'IST' },
+      { name: 'Pahalgam, Jammu and Kashmir, IN', lat: 34.0161, lon: 75.3150, tz: 5.5, tzName: 'IST' },
+      { name: 'Anantnag, Jammu and Kashmir, IN', lat: 33.7311, lon: 75.1487, tz: 5.5, tzName: 'IST' },
+      { name: 'Baramulla, Jammu and Kashmir, IN', lat: 34.2090, lon: 74.3428, tz: 5.5, tzName: 'IST' },
+      { name: 'Kargil, Ladakh, IN', lat: 34.5539, lon: 76.1349, tz: 5.5, tzName: 'IST' }
+    ];
+
+    const WORLD_MAP_POLYGONS = [
+      [-168,65,-162,70,-140,70,-125,71,-95,70,-82,64,-64,60,-55,52,-66,44,-75,35,-81,25,-83,29,-90,29,-97,26,-96,19,-87,21,-83,10,-78,8,-85,10,-92,15,-105,20,-110,24,-117,32,-124,40,-125,49,-136,58,-152,60,-162,55],
+      [-52,60,-42,60,-22,70,-18,77,-32,83,-55,82,-70,77,-56,68],
+      [-78,9,-72,12,-62,10,-50,1,-35,-6,-39,-15,-42,-23,-52,-33,-62,-40,-67,-54,-74,-52,-72,-38,-70,-18,-81,-5,-79,2],
+      [-9,37,-9,43,-2,44,-4,48,2,51,9,54,10,58,5,61,15,69,28,71,42,68,40,55,36,45,29,41,24,38,16,38,12,44,5,43,-5,36],
+      [-6,50,1,51,-2,58,-7,57],
+      [-6,36,10,37,12,33,25,32,33,31,42,12,51,12,41,-1,40,-11,35,-24,28,-33,18,-35,14,-22,12,-6,9,4,2,6,-8,5,-17,15,-13,28],
+      [44,-25,47,-25,50,-15,49,-12,44,-17],
+      [28,41,40,42,42,66,68,70,104,77,140,73,178,66,162,59,156,51,141,53,132,43,128,35,122,39,122,31,114,22,108,16,105,9,100,14,104,2,98,12,96,16,92,22,87,21,80,13,77.5,8.1,73,19,68.2,23.7,62,25,56,26,50,29,56,23,59,21,45,13,35,28,36,37],
+      [79.8,9.6,81.8,7.6,80.5,6.0,79.7,7.8],
+      [130,32,136,34,141,38,145,44,140,41,135,36],
+      [95,5,105,-6,114,-8,106,-3],
+      [109,1,117,6,118,-3,111,-3],
+      [114,-22,122,-17,131,-12,137,-15,142,-11,150,-22,153,-28,150,-37,140,-38,131,-32,115,-34],
+      [167,-46,173,-41,178,-37,174,-35,171,-42],
+      [-180,-72,-120,-74,-60,-65,0,-70,60,-68,120,-67,180,-72,180,-88,-180,-88]
+    ];
+
+    const INDIA_MAP_BOUNDARY = [
+      68.2,23.7,71.1,24.6,70.2,27.0,73.9,30.0,74.6,31.6,
+      74.0,32.7,73.4,33.9,72.5,35.4,74.2,37.1,76.2,36.9,
+      78.4,35.6,79.9,34.2,79.0,32.5,78.8,31.3,80.9,30.1,
+      81.6,28.9,84.9,27.5,88.1,27.1,88.9,27.9,91.6,27.7,
+      94.8,29.1,97.4,28.2,95.4,26.6,94.6,24.2,93.0,22.0,
+      92.2,23.9,90.0,25.2,88.2,25.0,88.9,22.0,86.8,20.8,
+      83.3,17.7,80.3,13.1,79.8,10.3,77.5,8.1,76.2,9.9,
+      74.8,12.9,72.8,19.1,72.6,21.6,70.0,20.9,69.0,22.5
+    ];
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function isKashmirOrLadakhRegion(name, admin, lat, lon) {
+      const combined = `${name || ''} ${admin || ''}`.toLowerCase();
+      if (/azad kashmir|azad jammu|jammu and kashmir|jammu & kashmir|gilgit|baltistan|muzaffarabad|mirpur|skardu|kotli|rawalakot|bhimber|srinagar|gulmarg|pahalgam|anantnag|baramulla|kargil|ladakh|kashmir/.test(combined)) {
+        if (lat >= 30 && lat <= 38.5 && lon >= 71 && lon <= 82) return true;
+      }
+      const adminLow = (admin || '').toLowerCase();
+      const excluded = /punjab|khyber|islamabad|xinjiang|tibet|xizang/.test(adminLow);
+      return !excluded && lat >= 32.7 && lat <= 37.15 && lon >= 73.55 && lon <= 80.35;
+    }
+
+    function resolveIanaOffsetHours(tzId, countryCode, lon) {
+      if (countryCode === 'IN' || tzId === 'Asia/Kolkata' || tzId === 'Asia/Calcutta') return 5.5;
+      if (tzId) {
+        try {
+          const now = new Date();
+          const utcDate = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+          const tzDate = new Date(now.toLocaleString('en-US', { timeZone: tzId }));
+          const diffH = Math.round(((tzDate - utcDate) / 3600000) * 4) / 4;
+          if (!Number.isNaN(diffH)) return diffH;
+        } catch (_) {}
+      }
+      return Math.round((lon / 15) * 2) / 2;
+    }
+
+    function normalizeSearchPlace(name, admin, countryOrCode, lat, lon, tzId) {
+      const inKashmir = isKashmirOrLadakhRegion(name, admin, lat, lon);
+      let cc = (countryOrCode || '').trim();
+      if (inKashmir || /^india$/i.test(cc)) cc = 'IN';
+      else if (/^pakistan$/i.test(cc)) cc = 'PK';
+      let cleanAdmin = (admin || '').trim();
+      if (inKashmir) {
+        if (!cleanAdmin || /azad|northern areas|^kashmir$/i.test(cleanAdmin)) cleanAdmin = 'Jammu and Kashmir';
+        else if (/gilgit|baltistan/i.test(cleanAdmin)) cleanAdmin = 'Ladakh';
+      }
+      const parts = [name.trim()];
+      if (cleanAdmin && cleanAdmin.toLowerCase() !== name.trim().toLowerCase()) parts.push(cleanAdmin);
+      if (cc && cc.toLowerCase() !== cleanAdmin.toLowerCase()) parts.push(cc);
+      const tz = resolveIanaOffsetHours(tzId, cc, lon);
+      const tzName = cc === 'IN' ? 'IST' : `UTC${tz >= 0 ? '+' : ''}${tz}`;
+      return { name: parts.join(', '), lat, lon, tz, tzName };
+    }
+
+    function deduplicatePlaces(list) {
+      const out = [];
+      for (const item of list) {
+        if (!item || !item.name) continue;
+        const idx = out.findIndex(e => Math.abs(e.lat - item.lat) < 0.04 && Math.abs(e.lon - item.lon) < 0.04);
+        if (idx >= 0) {
+          if (item.name.endsWith(', IN') && !out[idx].name.endsWith(', IN')) out[idx] = item;
+        } else out.push(item);
+      }
+      return out;
+    }
+
+    function loadRecentPlaces() {
+      try {
+        const raw = localStorage.getItem('skylive_recent_places_v1');
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr.slice(0, 5) : [];
+      } catch (_) { return []; }
+    }
+
+    function saveRecentPlace(locObj) {
+      if (!locObj || !locObj.name) return;
+      const cur = loadRecentPlaces().filter(p => !(Math.abs(p.lat - locObj.lat) < 0.02 && Math.abs(p.lon - locObj.lon) < 0.02));
+      cur.unshift(locObj);
+      try { localStorage.setItem('skylive_recent_places_v1', JSON.stringify(cur.slice(0, 5))); } catch (_) {}
+    }
 
     const LOCATION_PRESETS = [
       { name: 'Greenwich, UK', lat: 51.4769, lon: 0.0, tz: 0, tzName: 'UTC' },
@@ -1903,6 +2018,31 @@
       const toY = lat => ((90 - lat) / 180) * h;
 
       ctx.fillStyle = state.amoledBlack ? '#000000' : '#040a18'; ctx.fillRect(0, 0, w, h);
+
+      // Accurate world continent outlines + full Survey of India boundary (Jammu & Kashmir & Ladakh)
+      ctx.fillStyle = state.amoledBlack ? '#0e1726' : '#102038';
+      ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+      ctx.lineWidth = 0.8;
+      WORLD_MAP_POLYGONS.forEach(poly => {
+        if (poly.length < 4) return;
+        ctx.beginPath();
+        ctx.moveTo(toX(poly[0]), toY(poly[1]));
+        for (let i = 2; i < poly.length; i += 2) ctx.lineTo(toX(poly[i]), toY(poly[i + 1]));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      ctx.beginPath();
+      ctx.moveTo(toX(INDIA_MAP_BOUNDARY[0]), toY(INDIA_MAP_BOUNDARY[1]));
+      for (let i = 2; i < INDIA_MAP_BOUNDARY.length; i += 2) ctx.lineTo(toX(INDIA_MAP_BOUNDARY[i]), toY(INDIA_MAP_BOUNDARY[i + 1]));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(52,211,153,0.16)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(52,211,153,0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
       // Lat/Lon grid
       ctx.strokeStyle = 'rgba(56,189,248,0.12)'; ctx.lineWidth = 1;
       for (let lon = -150; lon <= 150; lon += 30) { ctx.beginPath(); ctx.moveTo(toX(lon), 0); ctx.lineTo(toX(lon), h); ctx.stroke(); }
@@ -2667,6 +2807,7 @@
     function applyNewLocation(locObj) {
       state.location = locObj;
       state.locationChosen = true;
+      saveRecentPlace(locObj);
       try { localStorage.setItem('theskylive_location_v1', JSON.stringify(state.location)); } catch (_) {}
       document.getElementById('locationModal').classList.add('hidden');
       renderAll();
@@ -2810,33 +2951,162 @@
         }, () => { detectStatus.textContent = 'Permission denied or unavailable. Search a city or pick below.'; detectStatus.classList.remove('hidden'); }, { timeout: 8000 });
       });
 
-      // Live City Search (Open-Meteo Geocoding)
-      const cityInput = document.getElementById('citySearchInput'), cityResults = document.getElementById('citySearchResults');
-      async function runCitySearch() {
-        const q = cityInput.value.trim(); if (q.length < 2) return;
-        cityResults.innerHTML = '<div class="text-[11px] text-slate-400 px-2 py-1">Searching…</div>';
-        cityResults.classList.remove('hidden');
-        try {
-          const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=en&format=json`);
-          const data = await res.json();
-          const list = data.results || [];
-          if (!list.length) { cityResults.innerHTML = '<div class="text-[11px] text-slate-400 px-2 py-1">No cities found.</div>'; return; }
-          cityResults.innerHTML = list.map(c => {
-            const label = `${c.name}${c.country_code ? ', ' + c.country_code : ''}`;
-            const approxTz = Math.round(c.longitude / 15 * 2) / 2;
-            return `<button type="button" data-geo-name="${label}" data-geo-lat="${c.latitude}" data-geo-lon="${c.longitude}" data-geo-tz="${approxTz}" class="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 flex justify-between"><span>${label}</span><span class="font-mono-num text-[10px] text-slate-400">${c.latitude.toFixed(2)}°, ${c.longitude.toFixed(2)}°</span></button>`;
-          }).join('');
-        } catch (_) {
-          cityResults.innerHTML = '<div class="text-[11px] text-amber-300 px-2 py-1">Offline — pick a preset or enter coordinates below.</div>';
-        }
+      // Google-Style Live Location Autocomplete (Debounced + India/Kashmir Normalization + Photon Fallback)
+      const cityInput = document.getElementById('citySearchInput');
+      const cityResults = document.getElementById('citySearchResults');
+      const cityClearBtn = document.getElementById('citySearchClearBtn');
+      let citySearchTimer = null, citySearchAbort = null, cityActiveIdx = -1, currentCityMatches = [];
+
+      function highlightMatch(text, query) {
+        if (!query) return escapeHtml(text);
+        const low = text.toLowerCase(), idx = low.indexOf(query.toLowerCase());
+        if (idx < 0) return escapeHtml(text);
+        const before = escapeHtml(text.slice(0, idx));
+        const match = escapeHtml(text.slice(idx, idx + query.length));
+        const after = escapeHtml(text.slice(idx + query.length));
+        return `${before}<span class="text-sky-400 font-bold">${match}</span>${after}`;
       }
+
+      function matchLocalPlaces(q) {
+        const ql = (q || '').trim().toLowerCase();
+        const pool = [...loadRecentPlaces()];
+        if (!ql || /kashmir|ladakh|jammu|srinagar|leh|gulmarg|pahalgam|kargil/.test(ql)) pool.push(...KASHMIR_LADAKH_CITIES);
+        pool.push(...LOCATION_PRESETS);
+        return deduplicatePlaces(pool).filter(p => !ql || p.name.toLowerCase().includes(ql)).slice(0, 6);
+      }
+
+      function renderCitySuggestions(list, q, emptyMsg) {
+        currentCityMatches = list;
+        cityActiveIdx = -1;
+        if (!list.length) {
+          if (emptyMsg) {
+            cityResults.innerHTML = `<div class="text-[11px] text-slate-400 px-3 py-2.5">${escapeHtml(emptyMsg)}</div>`;
+            cityResults.classList.remove('hidden');
+          } else {
+            cityResults.classList.add('hidden');
+          }
+          return;
+        }
+        const hdr = !q ? '<div class="px-3 py-1.5 text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Recent & Suggested</div>' : '';
+        cityResults.innerHTML = hdr + list.slice(0, 7).map((c, idx) => {
+          const comma = c.name.indexOf(',');
+          const primary = comma > 0 ? c.name.slice(0, comma) : c.name;
+          const region = comma > 0 ? c.name.slice(comma + 1).trim() : '';
+          return `<button type="button" data-city-idx="${idx}" class="w-full text-left px-3 py-2 hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-2 text-xs text-slate-200"><div class="min-w-0 flex-1"><div class="truncate font-medium text-slate-100">${highlightMatch(primary, q)}</div><div class="truncate text-[10px] text-slate-400">${escapeHtml(region ? `${region} · ` : '')}<span class="font-mono-num">${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°</span></div></div><span class="shrink-0 px-2 py-0.5 rounded-full bg-slate-800 text-sky-300 text-[10px] font-medium">${escapeHtml(c.tzName || 'UTC')}</span></button>`;
+        }).join('');
+        cityResults.classList.remove('hidden');
+      }
+
+      function highlightActiveCityRow() {
+        const rows = cityResults.querySelectorAll('[data-city-idx]');
+        rows.forEach((r, idx) => {
+          r.classList.toggle('bg-slate-800', idx === cityActiveIdx);
+          if (idx === cityActiveIdx) r.scrollIntoView({ block: 'nearest' });
+        });
+      }
+
+      async function runCitySearch() {
+        const q = cityInput.value.trim();
+        if (q.length < 2) { renderCitySuggestions(matchLocalPlaces(q), q, null); return; }
+        const local = matchLocalPlaces(q);
+        renderCitySuggestions(local, q, null);
+        if (!local.length) {
+          cityResults.innerHTML = '<div class="text-[11px] text-slate-400 px-3 py-2.5">Searching worldwide locations…</div>';
+          cityResults.classList.remove('hidden');
+        }
+        if (citySearchAbort) citySearchAbort.abort();
+        citySearchAbort = new AbortController();
+        const signal = citySearchAbort.signal;
+        const remote = [];
+        let ok = false;
+        try {
+          const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json`, { signal });
+          const data = await res.json();
+          ok = true;
+          for (const c of (data.results || [])) {
+            if (!c.name) continue;
+            remote.push(normalizeSearchPlace(c.name, c.admin1 || '', c.country_code || '', c.latitude, c.longitude, c.timezone || ''));
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+        if (!remote.length || (/kashmir|ladakh|jammu/i.test(q) && remote.length < 4)) {
+          try {
+            const pRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8`, { signal });
+            const pData = await pRes.json();
+            ok = true;
+            for (const f of (pData.features || [])) {
+              const coords = f.geometry && f.geometry.coordinates;
+              const props = f.properties || {};
+              const nm = props.name || props.city || '';
+              if (!nm || !coords || coords.length < 2) continue;
+              remote.push(normalizeSearchPlace(nm, props.state || '', props.countrycode || props.country || '', coords[1], coords[0], ''));
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        const combined = deduplicatePlaces([...local, ...remote]);
+        if (combined.length) renderCitySuggestions(combined, q, null);
+        else renderCitySuggestions([], q, ok ? 'No matching cities found.' : 'Offline — pick a preset or enter coordinates below.');
+      }
+
+      cityInput.addEventListener('focus', () => {
+        const q = cityInput.value.trim();
+        if (!q) {
+          const recents = loadRecentPlaces();
+          if (recents.length) renderCitySuggestions(recents, '', null);
+        }
+      });
+      cityInput.addEventListener('input', () => {
+        const q = cityInput.value.trim();
+        cityClearBtn.classList.toggle('hidden', !q);
+        clearTimeout(citySearchTimer);
+        if (!q) {
+          if (citySearchAbort) citySearchAbort.abort();
+          renderCitySuggestions(loadRecentPlaces(), '', null);
+          return;
+        }
+        renderCitySuggestions(matchLocalPlaces(q), q, null);
+        if (q.length >= 2) citySearchTimer = setTimeout(runCitySearch, 280);
+      });
+      cityClearBtn.addEventListener('click', () => {
+        clearTimeout(citySearchTimer);
+        if (citySearchAbort) citySearchAbort.abort();
+        cityInput.value = '';
+        cityClearBtn.classList.add('hidden');
+        renderCitySuggestions(loadRecentPlaces(), '', null);
+        cityInput.focus();
+      });
       document.getElementById('citySearchBtn').addEventListener('click', runCitySearch);
-      cityInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runCitySearch(); } });
+      cityInput.addEventListener('keydown', e => {
+        const count = Math.min(currentCityMatches.length, 7);
+        if (e.key === 'ArrowDown' && count > 0) {
+          e.preventDefault();
+          cityActiveIdx = (cityActiveIdx + 1) % count;
+          highlightActiveCityRow();
+        } else if (e.key === 'ArrowUp' && count > 0) {
+          e.preventDefault();
+          cityActiveIdx = (cityActiveIdx - 1 + count) % count;
+          highlightActiveCityRow();
+        } else if (e.key === 'Escape') {
+          cityResults.classList.add('hidden');
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (cityActiveIdx >= 0 && currentCityMatches[cityActiveIdx]) {
+            cityResults.classList.add('hidden');
+            applyNewLocation(currentCityMatches[cityActiveIdx]);
+          } else {
+            runCitySearch();
+          }
+        }
+      });
       cityResults.addEventListener('click', e => {
-        const b = e.target.closest('[data-geo-name]'); if (!b) return;
-        const tz = parseFloat(b.dataset.geoTz);
+        const b = e.target.closest('[data-city-idx]'); if (!b) return;
+        const picked = currentCityMatches[parseInt(b.dataset.cityIdx, 10)];
+        if (!picked) return;
         cityResults.classList.add('hidden');
-        applyNewLocation({ name: b.dataset.geoName, lat: parseFloat(b.dataset.geoLat), lon: parseFloat(b.dataset.geoLon), tz, tzName: `UTC${tz >= 0 ? '+' : ''}${tz}` });
+        applyNewLocation(picked);
       });
 
       presetsWrap.addEventListener('click', e => {
