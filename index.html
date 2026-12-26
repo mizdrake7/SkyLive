@@ -247,7 +247,7 @@
       <div class="relative w-full lg:w-72">
         <div class="relative flex items-center">
           <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
-          <input id="globalSearchInput" type="text" autocomplete="off" placeholder="Find Jupiter, M42, Vesta, Sagittarius..." class="w-full pl-8 pr-8 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors" />
+          <input id="globalSearchInput" type="text" autocomplete="off" placeholder="Find Jupiter, M42, Srinagar, Kashmir…" class="w-full pl-8 pr-8 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors" />
           <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 text-slate-400 hover:text-white" aria-label="Clear search">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
@@ -663,10 +663,15 @@
               <h2 class="text-sm font-semibold text-white flex items-center gap-2"><i data-lucide="satellite" class="w-4 h-4 text-sky-400"></i> International Space Station (ISS) Live Tracker</h2>
               <p class="text-xs text-slate-400">Real-time orbital telemetry (WhereTheISS.at API with automatic orbital propagation fallback).</p>
             </div>
-            <button id="refreshIssBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70">Sync Now</button>
+            <div class="flex items-center gap-1.5">
+              <button id="issZoomOutBtn" type="button" title="Zoom Out" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70">−</button>
+              <button id="issZoomInBtn" type="button" title="Zoom In" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70">+</button>
+              <button id="issZoomResetBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 border border-slate-700/70">1x</button>
+              <button id="refreshIssBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/70">Sync Now</button>
+            </div>
           </div>
           <div class="bg-slate-950/85 rounded-xl border border-slate-800/80 p-2">
-            <canvas id="issMapCanvas" class="w-full h-56 block rounded-lg"></canvas>
+            <canvas id="issMapCanvas" class="w-full h-56 block rounded-lg cursor-grab"></canvas>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div class="bg-slate-950/60 border border-slate-800/70 rounded-lg p-2.5"><div class="text-[10px] uppercase text-slate-500">Latitude / Lon</div><div id="issLatLon" class="font-mono-num text-sky-300 mt-0.5">-- / --</div></div>
@@ -1117,29 +1122,43 @@
       { name: 'Srinagar, Jammu and Kashmir, IN', lat: 34.0837, lon: 74.7973, tz: 5.5, tzName: 'IST' },
       { name: 'Jammu, Jammu and Kashmir, IN', lat: 32.7266, lon: 74.8570, tz: 5.5, tzName: 'IST' },
       { name: 'Leh, Ladakh, IN', lat: 34.1526, lon: 77.5771, tz: 5.5, tzName: 'IST' },
+      { name: 'Hanle, Ladakh, IN', lat: 32.7794, lon: 78.9642, tz: 5.5, tzName: 'IST' },
       { name: 'Gulmarg, Jammu and Kashmir, IN', lat: 34.0484, lon: 74.3805, tz: 5.5, tzName: 'IST' },
       { name: 'Pahalgam, Jammu and Kashmir, IN', lat: 34.0161, lon: 75.3150, tz: 5.5, tzName: 'IST' },
       { name: 'Anantnag, Jammu and Kashmir, IN', lat: 33.7311, lon: 75.1487, tz: 5.5, tzName: 'IST' },
       { name: 'Baramulla, Jammu and Kashmir, IN', lat: 34.2090, lon: 74.3428, tz: 5.5, tzName: 'IST' },
-      { name: 'Kargil, Ladakh, IN', lat: 34.5539, lon: 76.1349, tz: 5.5, tzName: 'IST' }
+      { name: 'Kargil, Ladakh, IN', lat: 34.5539, lon: 76.1349, tz: 5.5, tzName: 'IST' },
+      { name: 'Sonamarg, Jammu and Kashmir, IN', lat: 34.2997, lon: 75.2932, tz: 5.5, tzName: 'IST' },
+      { name: 'Pulwama, Jammu and Kashmir, IN', lat: 33.8716, lon: 74.8946, tz: 5.5, tzName: 'IST' },
+      { name: 'Udhampur, Jammu and Kashmir, IN', lat: 32.9160, lon: 75.1416, tz: 5.5, tzName: 'IST' },
+      { name: 'Kathua, Jammu and Kashmir, IN', lat: 32.3865, lon: 75.5180, tz: 5.5, tzName: 'IST' },
+      { name: 'Kupwara, Jammu and Kashmir, IN', lat: 34.5262, lon: 74.2546, tz: 5.5, tzName: 'IST' }
     ];
 
     const WORLD_MAP_POLYGONS = [
-      [-168,65,-162,70,-140,70,-125,71,-95,70,-82,64,-64,60,-55,52,-66,44,-75,35,-81,25,-83,29,-90,29,-97,26,-96,19,-87,21,-83,10,-78,8,-85,10,-92,15,-105,20,-110,24,-117,32,-124,40,-125,49,-136,58,-152,60,-162,55],
-      [-52,60,-42,60,-22,70,-18,77,-32,83,-55,82,-70,77,-56,68],
-      [-78,9,-72,12,-62,10,-50,1,-35,-6,-39,-15,-42,-23,-52,-33,-62,-40,-67,-54,-74,-52,-72,-38,-70,-18,-81,-5,-79,2],
-      [-9,37,-9,43,-2,44,-4,48,2,51,9,54,10,58,5,61,15,69,28,71,42,68,40,55,36,45,29,41,24,38,16,38,12,44,5,43,-5,36],
-      [-6,50,1,51,-2,58,-7,57],
-      [-6,36,10,37,12,33,25,32,33,31,42,12,51,12,41,-1,40,-11,35,-24,28,-33,18,-35,14,-22,12,-6,9,4,2,6,-8,5,-17,15,-13,28],
-      [44,-25,47,-25,50,-15,49,-12,44,-17],
-      [28,41,40,42,42,66,68,70,104,77,140,73,178,66,162,59,156,51,141,53,132,43,128,35,122,39,122,31,114,22,108,16,105,9,100,14,104,2,98,12,96,16,92,22,87,21,80,13,77.5,8.1,73,19,68.2,23.7,62,25,56,26,50,29,56,23,59,21,45,13,35,28,36,37],
-      [79.8,9.6,81.8,7.6,80.5,6.0,79.7,7.8],
-      [130,32,136,34,141,38,145,44,140,41,135,36],
-      [95,5,105,-6,114,-8,106,-3],
-      [109,1,117,6,118,-3,111,-3],
-      [114,-22,122,-17,131,-12,137,-15,142,-11,150,-22,153,-28,150,-37,140,-38,131,-32,115,-34],
-      [167,-46,173,-41,178,-37,174,-35,171,-42],
-      [-180,-72,-120,-74,-60,-65,0,-70,60,-68,120,-67,180,-72,180,-88,-180,-88]
+      [-168,65.5,-162,66.5,-165,68.5,-156,71.3,-141,69.8,-133,69.5,-124,70.3,-110,69.0,-96,69.5,-94,63.0,-89,57.0,-82,55.0,-79,52.0,-78,62.5,-70,60.5,-64,60.2,-55.7,52.2,-61,46.5,-67,45.0,-70,41.8,-74,40.5,-75.5,35.2,-81.0,31.0,-80.2,25.3,-82.8,27.8,-84.2,30.0,-89.2,29.0,-94.0,29.6,-97.2,26.0,-96.2,19.2,-92.0,18.6,-90.4,21.1,-87.1,21.4,-88.2,15.8,-83.5,15.0,-83.6,10.5,-77.6,8.6,-79.5,8.9,-84.5,9.5,-87.6,13.0,-92.2,14.6,-97.0,15.8,-105.5,20.5,-106.5,23.2,-110.0,23.0,-114.0,28.0,-112.5,31.5,-110.0,23.5,-112.5,25.5,-115.0,27.8,-117.1,32.5,-120.6,34.5,-122.5,37.8,-124.4,42.8,-124.7,48.4,-128.0,51.5,-135.5,57.5,-147.0,60.5,-151.8,59.2,-157.0,56.8,-162.5,55.0,-166.0,59.8,-164.5,63.5],
+      [-44,60.0,-38,65.5,-22,70.2,-18.5,76.5,-12,81.5,-33,83.6,-54,82.0,-68,78.0,-56,73.0,-52,65.0],
+      [-24.3,65.5,-14.5,66.2,-13.8,64.2,-22.5,63.9],
+      [-84.9,21.9,-79.5,23.1,-74.2,20.2,-77.5,19.9,-82.0,22.0],
+      [-74.4,18.5,-69.9,19.8,-68.4,18.5,-71.5,17.8],
+      [-77.8,8.6,-75.5,10.8,-71.8,12.1,-66.5,10.6,-62.0,10.6,-57.0,6.2,-50.2,1.8,-44.2,-2.5,-38.5,-3.7,-35.0,-5.8,-34.8,-8.1,-38.5,-13.0,-40.5,-21.5,-43.2,-23.0,-48.5,-26.5,-53.4,-33.7,-56.8,-36.5,-62.0,-39.5,-65.0,-43.0,-67.5,-47.0,-68.5,-52.5,-66.5,-54.8,-71.5,-54.0,-74.8,-52.2,-74.0,-45.0,-71.6,-33.0,-70.3,-18.5,-77.2,-12.0,-81.3,-4.7,-79.9,-2.2,-78.2,3.8],
+      [-9.3,38.7,-9.3,43.0,-1.8,43.4,-4.7,48.4,1.8,51.0,5.0,53.3,8.6,54.0,8.2,57.1,12.6,55.7,12.0,57.7,8.0,58.1,5.2,60.4,6.2,62.5,14.5,68.0,20.5,70.3,28.0,71.1,31.0,70.0,29.0,66.0,21.5,65.5,17.5,62.0,19.0,59.5,16.0,56.0,13.5,55.4,19.0,54.4,24.5,59.5,29.5,60.0,28.0,67.0,40.5,67.5,44.0,66.0,55.0,68.5,60.0,69.5,58.0,52.0,44.0,47.0,38.0,45.0,33.5,44.5,30.7,46.2,27.8,42.5,29.0,41.0,26.2,40.2,23.0,40.5,23.7,38.0,22.5,36.5,19.8,40.4,13.8,45.6,12.5,44.0,16.2,41.9,18.4,40.1,15.7,37.9,12.4,41.8,9.0,44.4,5.4,43.3,3.2,42.4,-0.5,38.4,-5.6,36.0,-8.9,37.0],
+      [-5.7,50.1,-3.2,51.4,-4.8,52.8,-3.1,54.5,-5.8,57.5,-3.0,58.6,-1.8,57.5,-2.5,56.0,0.2,53.5,1.7,52.5,1.4,51.1],
+      [-10.3,51.6,-9.8,54.2,-6.0,55.2,-6.2,52.2],
+      [-5.9,35.8,3.0,36.8,10.5,37.2,11.5,33.0,20.1,32.1,25.2,31.6,32.5,31.2,34.4,27.9,39.2,21.5,43.3,12.6,51.3,11.9,49.0,5.0,41.5,-1.6,40.5,-10.5,35.0,-19.8,35.4,-24.0,32.9,-26.0,28.0,-33.0,20.0,-34.8,18.4,-34.4,14.5,-22.9,11.9,-15.2,12.2,-6.0,9.4,1.0,8.2,4.4,3.4,6.4,-4.0,5.2,-7.8,4.4,-13.3,8.5,-17.5,14.7,-16.2,20.8,-13.2,27.8,-9.6,30.4],
+      [43.3,-25.1,47.0,-25.0,49.9,-15.3,49.3,-12.0,44.2,-17.2],
+      [27.0,41.2,36.2,41.6,41.5,41.6,40.0,43.5,44.0,47.0,60.0,69.5,72.0,73.0,88.0,73.5,104.3,77.7,125.0,73.5,142.0,72.5,178.0,66.5,170.0,60.5,162.8,56.0,156.7,50.9,160.0,55.0,154.0,59.5,140.5,58.0,141.3,53.1,135.2,43.8,130.8,42.3,129.2,35.1,126.4,34.7,126.6,37.6,124.2,39.8,121.6,38.9,118.0,39.0,122.4,37.4,119.5,35.0,121.9,30.9,120.5,27.0,114.2,22.3,108.5,21.5,106.7,20.8,109.2,12.2,105.0,8.6,100.4,13.4,102.8,7.0,104.2,1.4,101.2,2.5,98.4,8.0,98.5,13.0,96.4,16.5,94.3,16.0,92.2,21.2,89.0,21.9,86.8,20.8,83.3,17.7,80.3,13.1,79.8,10.3,77.5,8.1,76.2,9.9,74.8,12.9,72.8,19.1,72.6,21.6,70.0,20.9,68.2,23.7,66.8,24.9,61.5,25.2,57.1,25.8,56.4,27.1,50.2,29.9,48.5,30.0,50.2,26.2,54.5,24.4,56.4,26.2,59.8,22.5,54.0,17.0,45.0,12.8,43.3,12.6,39.2,21.5,34.7,28.0,34.3,31.3,35.9,36.2,32.0,36.1,27.2,37.0,26.2,39.8],
+      [79.8,9.7,81.9,7.6,80.6,5.9,79.7,7.9],
+      [130.5,31.4,133.5,33.4,136.8,34.5,140.9,35.7,141.5,40.8,145.5,43.4,141.8,45.5,139.8,41.2,136.7,37.2,132.0,34.7],
+      [120.1,22.0,121.9,25.1,121.0,24.9],
+      [95.3,5.5,100.2,1.5,105.9,-5.9,114.4,-8.5,106.0,-6.9,99.0,-1.5],
+      [108.9,1.5,117.5,6.8,118.9,1.0,116.0,-3.7,111.5,-3.4],
+      [120.0,18.5,122.4,16.5,126.2,7.5,122.0,6.8,120.2,14.5],
+      [114.1,-22.2,122.2,-17.9,130.8,-12.4,136.8,-12.2,136.2,-15.4,141.0,-17.5,142.5,-10.7,145.8,-16.8,150.5,-22.5,153.6,-28.2,150.0,-37.5,144.8,-38.4,138.5,-35.6,131.0,-31.8,121.9,-33.9,115.1,-34.3,115.8,-31.9],
+      [144.7,-40.7,148.3,-41.0,147.3,-43.5,145.2,-42.5],
+      [172.7,-34.4,178.5,-37.7,175.3,-41.5,173.9,-39.1],
+      [174.1,-41.3,171.2,-44.5,168.3,-46.6,166.5,-45.5,170.5,-42.3],
+      [-180,-72,-120,-74,-63,-64,-57,-63.5,-30,-74,0,-70,40,-68,75,-68,110,-66,145,-67,170,-71,180,-72,180,-88,-180,-88]
     ];
 
     const INDIA_MAP_BOUNDARY = [
@@ -1153,18 +1172,21 @@
       74.8,12.9,72.8,19.1,72.6,21.6,70.0,20.9,69.0,22.5
     ];
 
+    const KASHMIR_REGEX = /azad kashmir|azad jammu|jammu and kashmir|jammu & kashmir|jammu division|kashmir division|gilgit|baltistan|northern areas|fana|muzaffarabad|mirpur|skardu|kotli|rawalakot|bhimber|neelum|bagh|hunza|astore|chilas|ghizer|shigar|kharmang|srinagar|gulmarg|pahalgam|anantnag|baramulla|kargil|ladakh|kashmir|kupwara|bandipora|ganderbal|budgam|kulgam|shopian|sopore|tangmarg|drass|nubra|pangong|hanle|udhampur|kathua|samba|reasi|ramban|doda|kishtwar|rajouri|poonch/;
+
     function escapeHtml(s) {
       return String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
     function isKashmirOrLadakhRegion(name, admin, lat, lon) {
       const combined = `${name || ''} ${admin || ''}`.toLowerCase();
-      if (/azad kashmir|azad jammu|jammu and kashmir|jammu & kashmir|gilgit|baltistan|muzaffarabad|mirpur|skardu|kotli|rawalakot|bhimber|srinagar|gulmarg|pahalgam|anantnag|baramulla|kargil|ladakh|kashmir/.test(combined)) {
-        if (lat >= 30 && lat <= 38.5 && lon >= 71 && lon <= 82) return true;
+      if (lat >= 30 && lat <= 38.5 && lon >= 71 && lon <= 82 && KASHMIR_REGEX.test(combined)) {
+        return true;
       }
       const adminLow = (admin || '').toLowerCase();
-      const excluded = /punjab|khyber|islamabad|xinjiang|tibet|xizang/.test(adminLow);
-      return !excluded && lat >= 32.7 && lat <= 37.15 && lon >= 73.55 && lon <= 80.35;
+      const excluded = /punjab|khyber|islamabad|himachal|xinjiang|tibet|xizang/.test(adminLow);
+      if (!excluded && lat >= 32.7 && lat <= 37.15 && lon >= 73.55 && lon <= 80.35) return true;
+      return !excluded && lat >= 32.3 && lat < 32.7 && lon >= 74.75 && lon <= 76.25;
     }
 
     function resolveIanaOffsetHours(tzId, countryCode, lon) {
@@ -1186,9 +1208,10 @@
       let cc = (countryOrCode || '').trim();
       if (inKashmir || /^india$/i.test(cc)) cc = 'IN';
       else if (/^pakistan$/i.test(cc)) cc = 'PK';
+      else if (cc.length === 2) cc = cc.toUpperCase();
       let cleanAdmin = (admin || '').trim();
       if (inKashmir) {
-        if (!cleanAdmin || /azad|northern areas|^kashmir$/i.test(cleanAdmin)) cleanAdmin = 'Jammu and Kashmir';
+        if (!cleanAdmin || /azad|northern areas|^kashmir$|fana/i.test(cleanAdmin)) cleanAdmin = 'Jammu and Kashmir';
         else if (/gilgit|baltistan/i.test(cleanAdmin)) cleanAdmin = 'Ladakh';
       }
       const parts = [name.trim()];
@@ -1224,6 +1247,58 @@
       const cur = loadRecentPlaces().filter(p => !(Math.abs(p.lat - locObj.lat) < 0.02 && Math.abs(p.lon - locObj.lon) < 0.02));
       cur.unshift(locObj);
       try { localStorage.setItem('skylive_recent_places_v1', JSON.stringify(cur.slice(0, 5))); } catch (_) {}
+    }
+
+    async function fetchRemoteCities(q, signal) {
+      const remote = [];
+      let ok = false;
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json`, { signal });
+        const data = await res.json();
+        ok = true;
+        for (const c of (data.results || [])) {
+          if (!c.name) continue;
+          remote.push(normalizeSearchPlace(c.name, c.admin1 || '', c.country_code || '', c.latitude, c.longitude, c.timezone || ''));
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+      }
+      if (!remote.length || (KASHMIR_REGEX.test(q.toLowerCase()) && remote.length < 4)) {
+        try {
+          const pRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8`, { signal });
+          const pData = await pRes.json();
+          ok = true;
+          for (const f of (pData.features || [])) {
+            const coords = f.geometry && f.geometry.coordinates;
+            const props = f.properties || {};
+            const nm = props.name || props.city || '';
+            if (!nm || !coords || coords.length < 2) continue;
+            remote.push(normalizeSearchPlace(nm, props.state || '', props.countrycode || props.country || '', coords[1], coords[0], ''));
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') throw err;
+        }
+      }
+      if (remote.length < 3) {
+        try {
+          const nRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&limit=6&accept-language=en`, { signal });
+          const nArr = await nRes.json();
+          ok = true;
+          for (const item of (Array.isArray(nArr) ? nArr : [])) {
+            const lat = parseFloat(item.lat), lon = parseFloat(item.lon);
+            if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
+            const addr = item.address || {};
+            const nm = item.name || addr.city || addr.town || addr.village || addr.county || (item.display_name || '').split(',')[0].trim();
+            if (!nm) continue;
+            const st = addr.state || addr.region || addr.state_district || '';
+            const cc = addr.country_code || addr.country || '';
+            remote.push(normalizeSearchPlace(nm, st, cc, lat, lon, ''));
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') throw err;
+        }
+      }
+      return { list: remote, ok };
     }
 
     const LOCATION_PRESETS = [
@@ -1997,6 +2072,14 @@
       renderIssMap();
     }
 
+    let issZoom = 1, issPanX = 0, issPanY = 0;
+    function clampIssPan(w, h) {
+      issPanX = Math.max(w * (1 - issZoom), Math.min(0, issPanX));
+      issPanY = Math.max(h * (1 - issZoom), Math.min(0, issPanY));
+      const rstBtn = document.getElementById('issZoomResetBtn');
+      if (rstBtn) rstBtn.textContent = `${issZoom.toFixed(1)}x`;
+    }
+
     function renderIssMap() {
       const d = state.issData;
       document.getElementById('issLatLon').textContent = `${d.lat.toFixed(2)}° / ${d.lon.toFixed(2)}°`;
@@ -2013,16 +2096,20 @@
       const ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
       const w = rect.width, h = rect.height;
+      clampIssPan(w, h);
 
       const toX = lon => ((lon + 180) / 360) * w;
       const toY = lat => ((90 - lat) / 180) * h;
 
       ctx.fillStyle = state.amoledBlack ? '#000000' : '#040a18'; ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.translate(issPanX, issPanY);
+      ctx.scale(issZoom, issZoom);
 
-      // Accurate world continent outlines + full Survey of India boundary (Jammu & Kashmir & Ladakh)
+      const invZ = 1 / issZoom;
       ctx.fillStyle = state.amoledBlack ? '#0e1726' : '#102038';
-      ctx.strokeStyle = 'rgba(56,189,248,0.28)';
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = 'rgba(56,189,248,0.30)';
+      ctx.lineWidth = 0.8 * invZ;
       WORLD_MAP_POLYGONS.forEach(poly => {
         if (poly.length < 4) return;
         ctx.beginPath();
@@ -2037,14 +2124,14 @@
       ctx.moveTo(toX(INDIA_MAP_BOUNDARY[0]), toY(INDIA_MAP_BOUNDARY[1]));
       for (let i = 2; i < INDIA_MAP_BOUNDARY.length; i += 2) ctx.lineTo(toX(INDIA_MAP_BOUNDARY[i]), toY(INDIA_MAP_BOUNDARY[i + 1]));
       ctx.closePath();
-      ctx.fillStyle = 'rgba(52,211,153,0.16)';
+      ctx.fillStyle = 'rgba(52,211,153,0.17)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(52,211,153,0.55)';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = 'rgba(52,211,153,0.6)';
+      ctx.lineWidth = 1.1 * invZ;
       ctx.stroke();
 
       // Lat/Lon grid
-      ctx.strokeStyle = 'rgba(56,189,248,0.12)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(56,189,248,0.12)'; ctx.lineWidth = 1 * invZ;
       for (let lon = -150; lon <= 150; lon += 30) { ctx.beginPath(); ctx.moveTo(toX(lon), 0); ctx.lineTo(toX(lon), h); ctx.stroke(); }
       for (let lat = -60; lat <= 60; lat += 30) { ctx.beginPath(); ctx.moveTo(0, toY(lat)); ctx.lineTo(w, toY(lat)); ctx.stroke(); }
 
@@ -2054,7 +2141,7 @@
 
       // Ground track sine curve passing through current ISS position
       const phi0 = Math.asin(Math.max(-1, Math.min(1, d.lat / 51.6)));
-      ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(56,189,248,0.6)'; ctx.lineWidth = 1.6 * invZ;
       ctx.beginPath();
       let prevX = null;
       for (let step = -60; step <= 120; step += 3) {
@@ -2066,15 +2153,16 @@
         prevX = x;
       }
       ctx.stroke();
+      ctx.restore();
 
-      // Observer pin
-      const ox = toX(state.location.lon), oy = toY(state.location.lat);
+      // Crisp screen-space Observer pin & ISS footprint
+      const ox = toX(state.location.lon) * issZoom + issPanX, oy = toY(state.location.lat) * issZoom + issPanY;
       ctx.beginPath(); ctx.arc(ox, oy, 4, 0, Math.PI * 2); ctx.fillStyle = '#34d399'; ctx.fill();
       ctx.fillStyle = '#34d399'; ctx.font = '600 9.5px Inter, sans-serif'; ctx.fillText(state.location.name.split(',')[0], ox + 7, oy + 3);
 
-      // ISS footprint + marker
-      const ix = toX(d.lon), iy = toY(d.lat);
-      ctx.beginPath(); ctx.arc(ix, iy, 22, 0, Math.PI * 2);
+      const ix = toX(d.lon) * issZoom + issPanX, iy = toY(d.lat) * issZoom + issPanY;
+      const footR = 22 * Math.min(2.2, issZoom);
+      ctx.beginPath(); ctx.arc(ix, iy, footR, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(56,189,248,0.14)'; ctx.fill();
       ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.stroke();
       ctx.beginPath(); ctx.arc(ix, iy, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#fbbf24'; ctx.fill();
@@ -2841,6 +2929,47 @@
       document.getElementById('weatherModelSelect').addEventListener('change', e => { state.weatherModel = e.target.value; fetchWeatherAndAqi(); });
       document.getElementById('refreshWeatherBtn').addEventListener('click', () => fetchWeatherAndAqi());
       document.getElementById('refreshIssBtn').addEventListener('click', () => fetchIssLive());
+      const zoomIssMap = (nextZ, fx, fy) => {
+        const c = document.getElementById('issMapCanvas'), r = c.getBoundingClientRect();
+        const prev = issZoom;
+        issZoom = Math.max(1, Math.min(4.5, nextZ));
+        if (issZoom <= 1.02) { issZoom = 1; issPanX = 0; issPanY = 0; }
+        else {
+          const cx = fx !== undefined ? fx : r.width * 0.5, cy = fy !== undefined ? fy : r.height * 0.5;
+          const factor = issZoom / prev;
+          issPanX = cx - (cx - issPanX) * factor;
+          issPanY = cy - (cy - issPanY) * factor;
+        }
+        renderIssMap();
+      };
+      document.getElementById('issZoomInBtn').addEventListener('click', () => zoomIssMap(issZoom * 1.45));
+      document.getElementById('issZoomOutBtn').addEventListener('click', () => zoomIssMap(issZoom / 1.45));
+      document.getElementById('issZoomResetBtn').addEventListener('click', () => zoomIssMap(1));
+      const issCanvasEl = document.getElementById('issMapCanvas');
+      let issDrag = false, issLastX = 0, issLastY = 0;
+      issCanvasEl.addEventListener('wheel', e => {
+        e.preventDefault();
+        const r = issCanvasEl.getBoundingClientRect();
+        zoomIssMap(issZoom * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX - r.left, e.clientY - r.top);
+      }, { passive: false });
+      issCanvasEl.addEventListener('dblclick', e => {
+        const r = issCanvasEl.getBoundingClientRect();
+        zoomIssMap(issZoom > 1.2 ? 1 : 2.4, e.clientX - r.left, e.clientY - r.top);
+      });
+      issCanvasEl.addEventListener('pointerdown', e => {
+        if (issZoom <= 1.02) return;
+        issDrag = true; issLastX = e.clientX; issLastY = e.clientY;
+        issCanvasEl.setPointerCapture(e.pointerId);
+      });
+      issCanvasEl.addEventListener('pointermove', e => {
+        if (!issDrag) return;
+        issPanX += e.clientX - issLastX; issPanY += e.clientY - issLastY;
+        issLastX = e.clientX; issLastY = e.clientY;
+        renderIssMap();
+      });
+      const endIssDrag = () => { issDrag = false; };
+      issCanvasEl.addEventListener('pointerup', endIssDrag);
+      issCanvasEl.addEventListener('pointercancel', endIssDrag);
 
       document.querySelectorAll('[data-hourly-mode]').forEach(btn => btn.addEventListener('click', () => {
         state.hourlyMode = btn.dataset.hourlyMode;
@@ -2905,34 +3034,87 @@
       sidBtn.addEventListener('click', () => { state.zodiacSystem = 'sidereal'; syncZod(); });
       document.getElementById('toggleAspectChords').addEventListener('change', drawAstrologyWheel);
 
-      // Global Search
+      // Global Search (Sky Targets, Zodiac & Live Location Autocomplete)
       const searchInput = document.getElementById('globalSearchInput'), dropdown = document.getElementById('searchDropdown'), clearBtn = document.getElementById('clearSearchBtn');
-      function updateSearch() {
-        const q = searchInput.value.trim().toLowerCase(); clearBtn.classList.toggle('hidden', !q);
-        if (!q) { dropdown.classList.add('hidden'); return; }
-        const objMatches = ALL_OBJECTS.filter(o => o.name.toLowerCase().includes(q) || (o.constellation && o.constellation.toLowerCase().includes(q))).slice(0, 6).map(m => ({ kind: 'obj', name: m.name, sub: m.constellation || '', badge: m.dsoType || m.type }));
-        const signMatches = ZODIAC_SIGNS.filter(z => z.name.toLowerCase().includes(q) || z.vedic.toLowerCase().includes(q)).slice(0, 3).map(z => ({ kind: 'sign', name: z.name, sub: z.vedic, badge: 'Zodiac' }));
-        const matches = [...objMatches, ...signMatches];
-        dropdown.innerHTML = matches.length ? matches.map(m => `<button type="button" data-search-kind="${m.kind}" data-search-pick="${m.name}" class="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-center justify-between text-xs border-b border-slate-800/60 last:border-0"><div><span class="font-medium text-white">${m.name}</span><span class="ml-1.5 text-[10px] text-slate-400">${m.sub}</span></div><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">${m.badge}</span></button>`).join('') : '<div class="px-3 py-2.5 text-xs text-slate-400">No matches found.</div>';
+      let globalLocTimer = null, globalLocAbort = null, globalRemoteLocs = [], globalLocLookup = [];
+
+      function matchLocalPlaces(q) {
+        const ql = (q || '').trim().toLowerCase();
+        const pool = [...loadRecentPlaces()];
+        if (!ql || KASHMIR_REGEX.test(ql) || ql.length >= 2) pool.push(...KASHMIR_LADAKH_CITIES);
+        pool.push(...LOCATION_PRESETS);
+        return deduplicatePlaces(pool).filter(p => !ql || p.name.toLowerCase().includes(ql)).slice(0, 6);
+      }
+
+      function renderGlobalDropdown(qTrim, skyOnlyLoading) {
+        const q = qTrim.toLowerCase();
+        const objMatches = ALL_OBJECTS.filter(o => o.name.toLowerCase().includes(q) || (o.constellation && o.constellation.toLowerCase().includes(q))).slice(0, 5).map(m => ({ kind: 'obj', name: m.name, sub: m.constellation || '', badge: m.dsoType || m.type }));
+        const signMatches = ZODIAC_SIGNS.filter(z => z.name.toLowerCase().includes(q) || z.vedic.toLowerCase().includes(q)).slice(0, 2).map(z => ({ kind: 'sign', name: z.name, sub: z.vedic, badge: 'Zodiac' }));
+        globalLocLookup = deduplicatePlaces([...matchLocalPlaces(qTrim), ...globalRemoteLocs]).slice(0, 5);
+        const locMatches = globalLocLookup.map((p, idx) => ({
+          kind: 'loc', idx, name: p.name, sub: `${p.lat.toFixed(2)}°, ${p.lon.toFixed(2)}° · ${p.tzName}`, badge: 'Location'
+        }));
+        const matches = [...objMatches, ...signMatches, ...locMatches];
+        dropdown.innerHTML = matches.length
+          ? matches.map(m => `<button type="button" data-search-kind="${m.kind}" data-search-pick="${escapeHtml(m.kind === 'loc' ? String(m.idx) : m.name)}" class="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-center justify-between gap-2 text-xs border-b border-slate-800/60 last:border-0"><div class="min-w-0 truncate"><span class="font-medium text-white">${escapeHtml(m.name)}</span><span class="ml-1.5 text-[10px] text-slate-400 font-mono-num">${escapeHtml(m.sub)}</span></div><span class="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 ${m.kind === 'loc' ? 'text-emerald-300' : 'text-sky-300'}">${escapeHtml(m.badge)}</span></button>`).join('')
+          : `<div class="px-3 py-2.5 text-xs text-slate-400">${skyOnlyLoading ? 'Searching sky & worldwide locations…' : 'No matches found.'}</div>`;
         dropdown.classList.remove('hidden');
+      }
+
+      function updateSearch() {
+        const qTrim = searchInput.value.trim();
+        clearBtn.classList.toggle('hidden', !qTrim);
+        clearTimeout(globalLocTimer);
+        if (!qTrim) {
+          if (globalLocAbort) globalLocAbort.abort();
+          globalRemoteLocs = [];
+          dropdown.classList.add('hidden');
+          return;
+        }
+        globalRemoteLocs = [];
+        renderGlobalDropdown(qTrim, qTrim.length >= 2);
+        if (qTrim.length >= 2) {
+          globalLocTimer = setTimeout(async () => {
+            if (globalLocAbort) globalLocAbort.abort();
+            globalLocAbort = new AbortController();
+            try {
+              const { list } = await fetchRemoteCities(qTrim, globalLocAbort.signal);
+              if (searchInput.value.trim() !== qTrim) return;
+              globalRemoteLocs = list;
+              renderGlobalDropdown(qTrim, false);
+            } catch (_) {}
+          }, 280);
+        }
       }
       searchInput.addEventListener('input', updateSearch);
       clearBtn.addEventListener('click', () => { searchInput.value = ''; updateSearch(); });
       dropdown.addEventListener('click', e => {
         const pick = e.target.closest('[data-search-pick]'); if (!pick) return;
         dropdown.classList.add('hidden'); searchInput.value = ''; clearBtn.classList.add('hidden');
-        if (pick.dataset.searchKind === 'sign') { state.selectedHoroscopeSign = pick.dataset.searchPick; renderAstrologySection(); switchTab('astrology'); }
-        else openObjectDetail(pick.dataset.searchPick);
+        if (pick.dataset.searchKind === 'loc') {
+          const loc = globalLocLookup[parseInt(pick.dataset.searchPick, 10)];
+          if (loc) applyNewLocation(loc);
+        } else if (pick.dataset.searchKind === 'sign') {
+          state.selectedHoroscopeSign = pick.dataset.searchPick; renderAstrologySection(); switchTab('astrology');
+        } else openObjectDetail(pick.dataset.searchPick);
       });
 
-      // Location Modal + Live Open-Meteo Geocoding City Search + GPS
+      // Location Modal + Live Autocomplete City Search + GPS
       const locModal = document.getElementById('locationModal'), presetsWrap = document.getElementById('locationPresets');
+      const cityInput = document.getElementById('citySearchInput');
+      const cityResults = document.getElementById('citySearchResults');
+      const cityClearBtn = document.getElementById('citySearchClearBtn');
       presetsWrap.innerHTML = LOCATION_PRESETS.map((p, i) => `<button type="button" data-preset-idx="${i}" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/70 text-xs text-slate-200 text-left truncate">${p.name}</button>`).join('');
       document.getElementById('openLocationBtn').addEventListener('click', () => {
         document.getElementById('inputLocName').value = state.location.name;
         document.getElementById('inputLocLat').value = state.location.lat;
         document.getElementById('inputLocLon').value = state.location.lon;
         document.getElementById('inputLocTz').value = state.location.tz;
+        cityInput.value = '';
+        cityClearBtn.classList.add('hidden');
+        const recents = loadRecentPlaces();
+        if (recents.length) renderCitySuggestions(recents, '', null);
+        else cityResults.classList.add('hidden');
         locModal.classList.remove('hidden');
       });
       const closeLoc = () => locModal.classList.add('hidden');
@@ -2951,10 +3133,7 @@
         }, () => { detectStatus.textContent = 'Permission denied or unavailable. Search a city or pick below.'; detectStatus.classList.remove('hidden'); }, { timeout: 8000 });
       });
 
-      // Google-Style Live Location Autocomplete (Debounced + India/Kashmir Normalization + Photon Fallback)
-      const cityInput = document.getElementById('citySearchInput');
-      const cityResults = document.getElementById('citySearchResults');
-      const cityClearBtn = document.getElementById('citySearchClearBtn');
+      // Google-Style Live Location Autocomplete (Debounced + India/Kashmir Normalization + Photon/Nominatim Fallback)
       let citySearchTimer = null, citySearchAbort = null, cityActiveIdx = -1, currentCityMatches = [];
 
       function highlightMatch(text, query) {
@@ -2965,14 +3144,6 @@
         const match = escapeHtml(text.slice(idx, idx + query.length));
         const after = escapeHtml(text.slice(idx + query.length));
         return `${before}<span class="text-sky-400 font-bold">${match}</span>${after}`;
-      }
-
-      function matchLocalPlaces(q) {
-        const ql = (q || '').trim().toLowerCase();
-        const pool = [...loadRecentPlaces()];
-        if (!ql || /kashmir|ladakh|jammu|srinagar|leh|gulmarg|pahalgam|kargil/.test(ql)) pool.push(...KASHMIR_LADAKH_CITIES);
-        pool.push(...LOCATION_PRESETS);
-        return deduplicatePlaces(pool).filter(p => !ql || p.name.toLowerCase().includes(ql)).slice(0, 6);
       }
 
       function renderCitySuggestions(list, q, emptyMsg) {
@@ -3016,39 +3187,14 @@
         }
         if (citySearchAbort) citySearchAbort.abort();
         citySearchAbort = new AbortController();
-        const signal = citySearchAbort.signal;
-        const remote = [];
-        let ok = false;
         try {
-          const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json`, { signal });
-          const data = await res.json();
-          ok = true;
-          for (const c of (data.results || [])) {
-            if (!c.name) continue;
-            remote.push(normalizeSearchPlace(c.name, c.admin1 || '', c.country_code || '', c.latitude, c.longitude, c.timezone || ''));
-          }
+          const { list: remote, ok } = await fetchRemoteCities(q, citySearchAbort.signal);
+          const combined = deduplicatePlaces([...local, ...remote]);
+          if (combined.length) renderCitySuggestions(combined, q, null);
+          else renderCitySuggestions([], q, ok ? 'No matching cities found.' : 'Offline — pick a preset or enter coordinates below.');
         } catch (err) {
           if (err && err.name === 'AbortError') return;
         }
-        if (!remote.length || (/kashmir|ladakh|jammu/i.test(q) && remote.length < 4)) {
-          try {
-            const pRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8`, { signal });
-            const pData = await pRes.json();
-            ok = true;
-            for (const f of (pData.features || [])) {
-              const coords = f.geometry && f.geometry.coordinates;
-              const props = f.properties || {};
-              const nm = props.name || props.city || '';
-              if (!nm || !coords || coords.length < 2) continue;
-              remote.push(normalizeSearchPlace(nm, props.state || '', props.countrycode || props.country || '', coords[1], coords[0], ''));
-            }
-          } catch (err) {
-            if (err && err.name === 'AbortError') return;
-          }
-        }
-        const combined = deduplicatePlaces([...local, ...remote]);
-        if (combined.length) renderCitySuggestions(combined, q, null);
-        else renderCitySuggestions([], q, ok ? 'No matching cities found.' : 'Offline — pick a preset or enter coordinates below.');
       }
 
       cityInput.addEventListener('focus', () => {

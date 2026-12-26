@@ -229,4 +229,19 @@ public class SkyLivePhase2Test {
         }
         assertTrue("Expected Srinagar, IN when searching Kashmir locally", hasSrinagarIn);
     }
+
+    @Test
+    public void kashmirExtendedDistricts_normalizeWithoutTouchingPakistanPunjab() {
+        assertTrue(SkyRepository.isKashmirOrLadakhRegion("Kathua", "", "PK", 32.3865, 75.5180));
+        assertTrue(SkyRepository.isKashmirOrLadakhRegion("Kupwara", "", "PK", 34.5262, 74.2546));
+        assertTrue(SkyRepository.isKashmirOrLadakhRegion("Hanle", "Ladakh", "IN", 32.7794, 78.9642));
+        assertTrue(SkyRepository.isKashmirOrLadakhRegion("Drass", "", "PK", 34.4300, 75.7600));
+        assertTrue(SkyRepository.isKashmirOrLadakhRegion("Neelum", "Azad Kashmir", "PK", 34.5880, 73.9080));
+
+        // Sialkot is in Punjab, Pakistan (~32.49, 74.52) and must remain PK
+        assertFalse(SkyRepository.isKashmirOrLadakhRegion("Sialkot", "Punjab", "PK", 32.4945, 74.5229));
+        SkyModels.PlaceLocation sialkot = SkyRepository.normalizePlace(
+                "Sialkot", "Punjab", "PK", 32.4945, 74.5229, "Asia/Karachi");
+        assertTrue("Sialkot should keep PK attribution", sialkot.name.endsWith(", PK"));
+    }
 }

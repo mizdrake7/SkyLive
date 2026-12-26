@@ -61,13 +61,17 @@ public final class SkyRepository {
             new PlaceLocation("Srinagar, Jammu and Kashmir, IN", 34.0837, 74.7973, 5.5, "IST"),
             new PlaceLocation("Jammu, Jammu and Kashmir, IN", 32.7266, 74.8570, 5.5, "IST"),
             new PlaceLocation("Leh, Ladakh, IN", 34.1526, 77.5771, 5.5, "IST"),
+            new PlaceLocation("Hanle, Ladakh, IN", 32.7794, 78.9642, 5.5, "IST"),
             new PlaceLocation("Gulmarg, Jammu and Kashmir, IN", 34.0484, 74.3805, 5.5, "IST"),
             new PlaceLocation("Pahalgam, Jammu and Kashmir, IN", 34.0161, 75.3150, 5.5, "IST"),
             new PlaceLocation("Anantnag, Jammu and Kashmir, IN", 33.7311, 75.1487, 5.5, "IST"),
             new PlaceLocation("Baramulla, Jammu and Kashmir, IN", 34.2090, 74.3428, 5.5, "IST"),
             new PlaceLocation("Kargil, Ladakh, IN", 34.5539, 76.1349, 5.5, "IST"),
             new PlaceLocation("Sonamarg, Jammu and Kashmir, IN", 34.2997, 75.2932, 5.5, "IST"),
-            new PlaceLocation("Pulwama, Jammu and Kashmir, IN", 33.8716, 74.8946, 5.5, "IST")
+            new PlaceLocation("Pulwama, Jammu and Kashmir, IN", 33.8716, 74.8946, 5.5, "IST"),
+            new PlaceLocation("Udhampur, Jammu and Kashmir, IN", 32.9160, 75.1416, 5.5, "IST"),
+            new PlaceLocation("Kathua, Jammu and Kashmir, IN", 32.3865, 75.5180, 5.5, "IST"),
+            new PlaceLocation("Kupwara, Jammu and Kashmir, IN", 34.5262, 74.2546, 5.5, "IST")
     ));
 
     public static final class CacheEnvelope {
@@ -496,13 +500,7 @@ public final class SkyRepository {
         if (recent != null) pool.addAll(recent);
         if (saved != null) pool.addAll(saved);
         if (!q.isEmpty()) {
-            boolean kashmirQuery = q.contains("kashmir") || q.contains("ladakh") || q.contains("jammu")
-                    || q.contains("srinagar") || q.contains("leh") || q.contains("gulmarg")
-                    || q.contains("pahalgam") || q.contains("kargil") || q.contains("sonamarg")
-                    || q.contains("anantnag") || q.contains("baramulla") || q.contains("pulwama");
-            if (kashmirQuery) {
-                pool.addAll(KASHMIR_LADAKH_CITIES);
-            }
+            pool.addAll(KASHMIR_LADAKH_CITIES);
         }
         pool.addAll(SkyCatalog.LOCATION_PRESETS);
 
@@ -516,42 +514,43 @@ public final class SkyRepository {
         return out;
     }
 
+    private static final String[] KASHMIR_KEYWORDS = {
+            "azad kashmir", "azad jammu", "jammu and kashmir", "jammu & kashmir",
+            "jammu division", "kashmir division", "gilgit-baltistan", "gilgit baltistan",
+            "northern areas", "fana", "muzaffarabad", "mirpur", "skardu", "kotli",
+            "rawalakot", "bhimber", "neelum", "bagh", "hunza", "astore", "chilas",
+            "ghizer", "shigar", "kharmang", "srinagar", "gulmarg", "pahalgam",
+            "anantnag", "baramulla", "kargil", "ladakh", "kashmir", "kupwara",
+            "bandipora", "ganderbal", "budgam", "kulgam", "shopian", "sopore",
+            "tangmarg", "drass", "nubra", "pangong", "hanle", "udhampur",
+            "kathua", "samba", "reasi", "ramban", "doda", "kishtwar", "rajouri", "poonch"
+    };
+
     public static boolean isKashmirOrLadakhRegion(String name, String admin, String countryOrCode, double lat, double lon) {
         String combined = ((name != null ? name : "") + " " + (admin != null ? admin : "")).toLowerCase(Locale.US);
-        if (combined.contains("azad kashmir")
-                || combined.contains("azad jammu")
-                || combined.contains("jammu and kashmir")
-                || combined.contains("jammu & kashmir")
-                || combined.contains("gilgit-baltistan")
-                || combined.contains("gilgit baltistan")
-                || combined.contains("muzaffarabad")
-                || combined.contains("mirpur")
-                || combined.contains("skardu")
-                || combined.contains("kotli")
-                || combined.contains("rawalakot")
-                || combined.contains("bhimber")
-                || combined.contains("srinagar")
-                || combined.contains("gulmarg")
-                || combined.contains("pahalgam")
-                || combined.contains("anantnag")
-                || combined.contains("baramulla")
-                || combined.contains("kargil")
-                || combined.contains("ladakh")
-                || combined.contains("kashmir")) {
-            // Avoid touching unrelated homonyms far outside South Asia (e.g., Kashmir Cafe in US/EU)
-            if (lat >= 30.0 && lat <= 38.5 && lon >= 71.0 && lon <= 82.0) {
-                return true;
+        if (lat >= 30.0 && lat <= 38.5 && lon >= 71.0 && lon <= 82.0) {
+            for (String kw : KASHMIR_KEYWORDS) {
+                if (combined.contains(kw)) {
+                    return true;
+                }
             }
         }
         String adminLow = admin != null ? admin.toLowerCase(Locale.US) : "";
         boolean isExcludedNeighbourAdmin = adminLow.contains("punjab")
                 || adminLow.contains("khyber")
                 || adminLow.contains("islamabad")
+                || adminLow.contains("himachal")
                 || adminLow.contains("xinjiang")
                 || adminLow.contains("tibet")
                 || adminLow.contains("xizang");
-        if (!isExcludedNeighbourAdmin && lat >= 32.70 && lat <= 37.15 && lon >= 73.55 && lon <= 80.35) {
-            return true;
+        if (!isExcludedNeighbourAdmin) {
+            if (lat >= 32.70 && lat <= 37.15 && lon >= 73.55 && lon <= 80.35) {
+                return true;
+            }
+            // Southern Jammu corridor (Kathua, Samba, Jammu) without catching Sialkot (74.52E)
+            if (lat >= 32.30 && lat < 32.70 && lon >= 74.75 && lon <= 76.25) {
+                return true;
+            }
         }
         return false;
     }
@@ -668,6 +667,87 @@ public final class SkyRepository {
         return out;
     }
 
+    public static List<PlaceLocation> parseOpenMeteoCitiesJson(String body) throws Exception {
+        List<PlaceLocation> out = new ArrayList<>();
+        if (body == null || body.isEmpty()) return out;
+        JSONObject root = new JSONObject(body);
+        JSONArray arr = root.optJSONArray("results");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject c = arr.getJSONObject(i);
+                String name = c.optString("name", "");
+                if (name.isEmpty()) continue;
+                String admin = c.optString("admin1", "");
+                String cc = c.optString("country_code", "");
+                String tzId = c.optString("timezone", "");
+                double lat = c.getDouble("latitude");
+                double lon = c.getDouble("longitude");
+                out.add(normalizePlace(name, admin, cc, lat, lon, tzId));
+            }
+        }
+        return out;
+    }
+
+    public static List<PlaceLocation> parsePhotonCitiesJson(String body) throws Exception {
+        List<PlaceLocation> out = new ArrayList<>();
+        if (body == null || body.isEmpty()) return out;
+        JSONObject obj = new JSONObject(body);
+        JSONArray features = obj.optJSONArray("features");
+        if (features != null) {
+            for (int i = 0; i < features.length(); i++) {
+                JSONObject feat = features.optJSONObject(i);
+                if (feat == null) continue;
+                JSONObject geom = feat.optJSONObject("geometry");
+                JSONObject props = feat.optJSONObject("properties");
+                if (geom == null || props == null) continue;
+                JSONArray coords = geom.optJSONArray("coordinates");
+                if (coords == null || coords.length() < 2) continue;
+                double lon = coords.optDouble(0, Double.NaN);
+                double lat = coords.optDouble(1, Double.NaN);
+                String name = props.optString("name", props.optString("city", ""));
+                if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)) continue;
+                String state = props.optString("state", "");
+                String country = props.optString("countrycode", props.optString("country", ""));
+                out.add(normalizePlace(name, state, country, lat, lon, ""));
+            }
+        }
+        return out;
+    }
+
+    public static List<PlaceLocation> parseNominatimCitiesJson(String body) throws Exception {
+        List<PlaceLocation> out = new ArrayList<>();
+        if (body == null || body.isEmpty()) return out;
+        JSONArray arr = new JSONArray(body);
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject item = arr.optJSONObject(i);
+            if (item == null) continue;
+            double lat = Double.parseDouble(item.optString("lat", "NaN"));
+            double lon = Double.parseDouble(item.optString("lon", "NaN"));
+            if (Double.isNaN(lat) || Double.isNaN(lon)) continue;
+            JSONObject addr = item.optJSONObject("address");
+            String name = item.optString("name", "");
+            String state = "";
+            String cc = "";
+            if (addr != null) {
+                if (name.isEmpty()) {
+                    name = addr.optString("city", addr.optString("town",
+                            addr.optString("village", addr.optString("county", ""))));
+                }
+                state = addr.optString("state", addr.optString("region", addr.optString("state_district", "")));
+                cc = addr.optString("country_code", addr.optString("country", ""));
+            }
+            if (name.isEmpty()) {
+                String disp = item.optString("display_name", "");
+                int comma = disp.indexOf(',');
+                name = comma > 0 ? disp.substring(0, comma).trim() : disp.trim();
+            }
+            if (name.isEmpty()) continue;
+            if (!cc.isEmpty() && cc.length() == 2) cc = cc.toUpperCase(Locale.US);
+            out.add(normalizePlace(name, state, cc, lat, lon, ""));
+        }
+        return out;
+    }
+
     public List<PlaceLocation> searchCities(String query) throws IOException {
         List<PlaceLocation> results = new ArrayList<>();
         if (query == null || query.trim().length() < 2) return results;
@@ -676,9 +756,13 @@ public final class SkyRepository {
         String encoded = URLEncoder.encode(qTrim, StandardCharsets.UTF_8.name());
 
         // Prioritize curated Jammu & Kashmir / Ladakh Indian entries for regional queries
-        boolean isKashmirQuery = qLow.contains("kashmir") || qLow.contains("jammu")
-                || qLow.contains("ladakh") || qLow.contains("srinagar") || qLow.contains("leh")
-                || qLow.contains("gulmarg") || qLow.contains("pahalgam") || qLow.contains("kargil");
+        boolean isKashmirQuery = false;
+        for (String kw : KASHMIR_KEYWORDS) {
+            if (qLow.contains(kw) || (qLow.length() >= 3 && kw.contains(qLow))) {
+                isKashmirQuery = true;
+                break;
+            }
+        }
         if (isKashmirQuery) {
             for (PlaceLocation kp : KASHMIR_LADAKH_CITIES) {
                 if (qLow.contains("kashmir") || kp.name.toLowerCase(Locale.US).contains(qLow)) {
@@ -695,21 +779,7 @@ public final class SkyRepository {
             String body = httpGet("https://geocoding-api.open-meteo.com/v1/search?name="
                     + encoded + "&count=8&language=en&format=json");
             hadNetworkSuccess = true;
-            JSONObject root = new JSONObject(body);
-            JSONArray arr = root.optJSONArray("results");
-            if (arr != null) {
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject c = arr.getJSONObject(i);
-                    String name = c.optString("name", "");
-                    if (name.isEmpty()) continue;
-                    String admin = c.optString("admin1", "");
-                    String cc = c.optString("country_code", "");
-                    String tzId = c.optString("timezone", "");
-                    double lat = c.getDouble("latitude");
-                    double lon = c.getDouble("longitude");
-                    results.add(normalizePlace(name, admin, cc, lat, lon, tzId));
-                }
-            }
+            results.addAll(parseOpenMeteoCitiesJson(body));
         } catch (IOException ioe) {
             lastError = ioe;
         } catch (Exception ignored) {
@@ -720,26 +790,20 @@ public final class SkyRepository {
             try {
                 String body = httpGet("https://photon.komoot.io/api/?q=" + encoded + "&limit=8");
                 hadNetworkSuccess = true;
-                JSONObject obj = new JSONObject(body);
-                JSONArray features = obj.optJSONArray("features");
-                if (features != null) {
-                    for (int i = 0; i < features.length(); i++) {
-                        JSONObject feat = features.optJSONObject(i);
-                        if (feat == null) continue;
-                        JSONObject geom = feat.optJSONObject("geometry");
-                        JSONObject props = feat.optJSONObject("properties");
-                        if (geom == null || props == null) continue;
-                        JSONArray coords = geom.optJSONArray("coordinates");
-                        if (coords == null || coords.length() < 2) continue;
-                        double lon = coords.optDouble(0, Double.NaN);
-                        double lat = coords.optDouble(1, Double.NaN);
-                        String name = props.optString("name", props.optString("city", ""));
-                        if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)) continue;
-                        String state = props.optString("state", "");
-                        String country = props.optString("countrycode", props.optString("country", ""));
-                        results.add(normalizePlace(name, state, country, lat, lon, ""));
-                    }
-                }
+                results.addAll(parsePhotonCitiesJson(body));
+            } catch (IOException ioe) {
+                lastError = ioe;
+            } catch (Exception ignored) {
+            }
+        }
+
+        // Tertiary fallback: OpenStreetMap Nominatim for freshest boundaries & rural towns
+        if (results.size() < 3) {
+            try {
+                String body = httpGet("https://nominatim.openstreetmap.org/search?q="
+                        + encoded + "&format=jsonv2&addressdetails=1&limit=6&accept-language=en");
+                hadNetworkSuccess = true;
+                results.addAll(parseNominatimCitiesJson(body));
             } catch (IOException ioe) {
                 lastError = ioe;
             } catch (Exception e) {
@@ -1068,7 +1132,7 @@ public final class SkyRepository {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(TIMEOUT_MS);
         conn.setReadTimeout(TIMEOUT_MS);
-        conn.setRequestProperty("User-Agent", "SkyLive-Android/1.0");
+        conn.setRequestProperty("User-Agent", "SkyLive-Android/1.3 (https://github.com/mizdrake7/SkyLive)");
         try {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {

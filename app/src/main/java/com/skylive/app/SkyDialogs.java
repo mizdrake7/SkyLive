@@ -343,7 +343,7 @@ public final class SkyDialogs {
 
         LinearLayout headRow = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
         TextView title = new TextView(activity);
-        title.setText("Search Sky & Zodiac");
+        title.setText("Search Sky & Places");
         title.setTextColor(t.textPrimary);
         title.setTextSize(19f);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -358,19 +358,63 @@ public final class SkyDialogs {
         headRow.addView(closeBtn);
         root.addView(headRow);
 
-        EditText input = styledInput(t, "Find Jupiter, M42, Vesta, Sagittarius...");
-        input.setSingleLine(true);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+        LinearLayout searchBar = new LinearLayout(activity);
+        searchBar.setOrientation(LinearLayout.HORIZONTAL);
+        searchBar.setGravity(Gravity.CENTER_VERTICAL);
+        searchBar.setBackground(t.pillDrawable(activity, t.bgInner,
+                (t.amoledBlack || t.lightTheme) ? t.border : t.cardBorder));
+        searchBar.setPadding(SkyTheme.dp(activity, 14), SkyTheme.dp(activity, 2),
+                SkyTheme.dp(activity, 6), SkyTheme.dp(activity, 2));
+        searchBar.setMinimumHeight(SkyTheme.dp(activity, 50));
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ilp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
-        input.setLayoutParams(ilp);
-        root.addView(input);
+        sblp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
+        searchBar.setLayoutParams(sblp);
+
+        SkyIconView leadIcon = new SkyIconView(activity, t, Icon.ACTION_SEARCH, t.accentSky, false);
+        LinearLayout.LayoutParams lilp = new LinearLayout.LayoutParams(
+                SkyTheme.dp(activity, 18), SkyTheme.dp(activity, 18));
+        lilp.rightMargin = SkyTheme.dp(activity, 10);
+        leadIcon.setLayoutParams(lilp);
+        searchBar.addView(leadIcon);
+
+        EditText input = new EditText(activity);
+        input.setHint("Find Jupiter, M42, Srinagar, Kashmir…");
+        input.setHintTextColor(t.textDim);
+        input.setTextColor(t.textPrimary);
+        input.setTextSize(14f);
+        input.setSingleLine(true);
+        input.setBackground(null);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setPadding(0, SkyTheme.dp(activity, 10), 0, SkyTheme.dp(activity, 10));
+        input.setMinHeight(SkyTheme.dp(activity, 46));
+        input.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        searchBar.addView(input);
+
+        TextView statusBadge = SkyViewHelpers.badge(activity, t, "Searching", t.accentSky, t.bgCard);
+        statusBadge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        stlp.rightMargin = SkyTheme.dp(activity, 4);
+        statusBadge.setLayoutParams(stlp);
+        searchBar.addView(statusBadge);
+
+        TextView clearBtn = new TextView(activity);
+        clearBtn.setText("✕");
+        clearBtn.setTextColor(t.textMuted);
+        clearBtn.setTextSize(15f);
+        clearBtn.setGravity(Gravity.CENTER);
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setBackground(t.interactivePillDrawable(activity, Color.TRANSPARENT, 0));
+        clearBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                SkyTheme.dp(activity, 44), SkyTheme.dp(activity, 44)));
+        searchBar.addView(clearBtn);
+        root.addView(searchBar);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, SkyTheme.dp(activity, 280));
+                LinearLayout.LayoutParams.MATCH_PARENT, SkyTheme.dp(activity, 300));
         slp.topMargin = SkyTheme.dp(activity, SkyTheme.SPACE_MD);
         scroll.setLayoutParams(slp);
 
@@ -379,19 +423,36 @@ public final class SkyDialogs {
         scroll.addView(resultsBox);
         root.addView(scroll);
 
-        Runnable populate = () -> {
+        final List<PlaceLocation> savedPlaces = repo.loadSavedPlaces();
+        final List<PlaceLocation> recentSearches = repo.loadRecentSearches();
+        final AtomicInteger searchSeq = new AtomicInteger(0);
+        final Runnable[] pendingRemote = new Runnable[1];
+        final List<PlaceLocation> lastRemotePlaces = new ArrayList<>();
+        final String[] lastRemoteQuery = {""};
+
+        final java.util.function.Consumer<List<PlaceLocation>> renderAll = remotePlaces -> {
             resultsBox.removeAllViews();
-            String q = input.getText().toString();
-            List<SearchMatch> matches = q.trim().isEmpty()
+            String q = input.getText().toString().trim();
+            List<SearchMatch> skyMatches = q.isEmpty()
                     ? SkyCatalog.searchCatalog("a")
                     : SkyCatalog.searchCatalog(q);
-            if (matches.isEmpty()) {
-                TextView empty = t.subtitleText(activity, "No celestial targets or zodiac signs matched.");
+            List<PlaceLocation> localPlaces = SkyRepository.matchLocalPlaces(q, savedPlaces, recentSearches);
+            List<PlaceLocation> combinedPlaces = new ArrayList<>();
+            combinedPlaces.addAll(localPlaces);
+            if (remotePlaces != null) combinedPlaces.addAll(remotePlaces);
+            List<PlaceLocation> places = SkyRepository.deduplicatePlaces(combinedPlaces);
+
+            if (skyMatches.isEmpty() && places.isEmpty()) {
+                TextView empty = t.subtitleText(activity,
+                        statusBadge.getVisibility() == View.VISIBLE
+                                ? "Searching worldwide locations…"
+                                : "No celestial targets, zodiac signs, or locations matched.");
                 empty.setPadding(0, SkyTheme.dp(activity, 12), 0, 0);
                 resultsBox.addView(empty);
                 return;
             }
-            for (SearchMatch m : matches) {
+
+            for (SearchMatch m : skyMatches) {
                 LinearLayout row = SkyViewHelpers.horizontalRow(activity, Gravity.CENTER_VERTICAL);
                 row.setBackground(t.interactiveInnerDrawable(activity));
                 int px = SkyTheme.dp(activity, 14);
@@ -406,7 +467,7 @@ public final class SkyDialogs {
                 left.setOrientation(LinearLayout.VERTICAL);
                 left.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 TextView nTv = new TextView(activity);
-                nTv.setText(m.name);
+                nTv.setText(highlightQuerySpan(m.name, q, t.accentSky));
                 nTv.setTextColor(t.textPrimary);
                 nTv.setTextSize(14f);
                 nTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -439,14 +500,106 @@ public final class SkyDialogs {
                 });
                 resultsBox.addView(row);
             }
+
+            if (!places.isEmpty()) {
+                TextView locHdr = t.microLabel(activity,
+                        q.isEmpty() ? "Observer Locations" : "Locations (Tap to Switch)");
+                locHdr.setPadding(0, SkyTheme.dp(activity, 6), 0, SkyTheme.dp(activity, 6));
+                resultsBox.addView(locHdr);
+
+                int pLimit = Math.min(places.size(), 6);
+                for (int i = 0; i < pLimit; i++) {
+                    PlaceLocation pl = places.get(i);
+                    LinearLayout wrap = new LinearLayout(activity);
+                    wrap.setOrientation(LinearLayout.VERTICAL);
+                    wrap.setBackground(t.innerDrawable(activity));
+                    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    wlp.bottomMargin = SkyTheme.dp(activity, 6);
+                    wrap.setLayoutParams(wlp);
+                    wrap.addView(buildAutocompleteRow(t, pl, q, "Location", () -> {
+                        dialog.dismiss();
+                        host.onLocationSelected(pl);
+                    }));
+                    resultsBox.addView(wrap);
+                }
+            }
         };
+
+        final java.util.function.Consumer<String> fetchRemoteLocations = q -> {
+            final int seq = searchSeq.incrementAndGet();
+            statusBadge.setVisibility(View.VISIBLE);
+            executor.execute(() -> {
+                List<PlaceLocation> remote = null;
+                try {
+                    remote = repo.searchCities(q);
+                } catch (Exception ignored) {
+                }
+                final List<PlaceLocation> finalRemote = remote;
+                mainHandler.post(() -> {
+                    if (isActivityDead() || !dialog.isShowing() || seq != searchSeq.get()) return;
+                    statusBadge.setVisibility(View.GONE);
+                    lastRemotePlaces.clear();
+                    if (finalRemote != null) lastRemotePlaces.addAll(finalRemote);
+                    lastRemoteQuery[0] = q;
+                    renderAll.accept(lastRemotePlaces);
+                });
+            });
+        };
+
+        clearBtn.setOnClickListener(v -> {
+            if (pendingRemote[0] != null) mainHandler.removeCallbacks(pendingRemote[0]);
+            searchSeq.incrementAndGet();
+            statusBadge.setVisibility(View.GONE);
+            lastRemotePlaces.clear();
+            lastRemoteQuery[0] = "";
+            input.setText("");
+        });
 
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { populate.run(); }
-            @Override public void afterTextChanged(Editable s) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (pendingRemote[0] != null) mainHandler.removeCallbacks(pendingRemote[0]);
+                String q = s.toString().trim();
+                clearBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                if (!q.equalsIgnoreCase(lastRemoteQuery[0])) {
+                    lastRemotePlaces.clear();
+                }
+                renderAll.accept(lastRemotePlaces);
+                if (q.length() < 2) {
+                    searchSeq.incrementAndGet();
+                    statusBadge.setVisibility(View.GONE);
+                    return;
+                }
+                pendingRemote[0] = () -> {
+                    if (!isActivityDead() && dialog.isShowing()) {
+                        fetchRemoteLocations.accept(q);
+                    }
+                };
+                mainHandler.postDelayed(pendingRemote[0], 280L);
+            }
         });
-        populate.run();
+
+        input.setOnEditorActionListener((tv, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                if (pendingRemote[0] != null) mainHandler.removeCallbacks(pendingRemote[0]);
+                String q = input.getText().toString().trim();
+                if (q.length() >= 2) {
+                    fetchRemoteLocations.accept(q);
+                }
+                return true;
+            }
+            return false;
+        });
+
+        dialog.setOnDismissListener(d -> {
+            if (pendingRemote[0] != null) mainHandler.removeCallbacks(pendingRemote[0]);
+            searchSeq.incrementAndGet();
+        });
+        renderAll.accept(null);
 
         styleDialogWindow(dialog, true);
         dialog.show();
@@ -527,6 +680,14 @@ public final class SkyDialogs {
         cityInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         searchBar.addView(cityInput);
 
+        TextView cityFetchingBadge = SkyViewHelpers.badge(activity, t, "Fetching", t.accentSky, t.bgCard);
+        cityFetchingBadge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams fblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fblp.rightMargin = SkyTheme.dp(activity, 4);
+        cityFetchingBadge.setLayoutParams(fblp);
+        searchBar.addView(cityFetchingBadge);
+
         TextView clearBtn = new TextView(activity);
         clearBtn.setText("✕");
         clearBtn.setTextColor(t.textMuted);
@@ -595,6 +756,7 @@ public final class SkyDialogs {
 
         final java.util.function.Consumer<String> executeRemoteSearch = q -> {
             final int seq = searchSeq.incrementAndGet();
+            cityFetchingBadge.setVisibility(View.VISIBLE);
             List<PlaceLocation> localNow = SkyRepository.matchLocalPlaces(q, savedPlaces, recentSearches);
             renderSuggestions.accept(q, localNow);
             if (localNow.isEmpty()) {
@@ -613,6 +775,7 @@ public final class SkyDialogs {
                     List<PlaceLocation> deduped = SkyRepository.deduplicatePlaces(merged);
                     mainHandler.post(() -> {
                         if (isActivityDead() || !dialog.isShowing() || seq != searchSeq.get()) return;
+                        cityFetchingBadge.setVisibility(View.GONE);
                         if (deduped.isEmpty()) {
                             cityResultsCard.removeAllViews();
                             cityResultsCard.setVisibility(View.VISIBLE);
@@ -627,6 +790,7 @@ public final class SkyDialogs {
                 } catch (Exception e) {
                     mainHandler.post(() -> {
                         if (isActivityDead() || !dialog.isShowing() || seq != searchSeq.get()) return;
+                        cityFetchingBadge.setVisibility(View.GONE);
                         if (localNow.isEmpty()) {
                             cityResultsCard.removeAllViews();
                             cityResultsCard.setVisibility(View.VISIBLE);
@@ -643,6 +807,7 @@ public final class SkyDialogs {
         clearBtn.setOnClickListener(v -> {
             if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
             searchSeq.incrementAndGet();
+            cityFetchingBadge.setVisibility(View.GONE);
             cityInput.setText("");
             clearBtn.setVisibility(View.GONE);
             renderSuggestions.accept("", recentSearches);
@@ -665,6 +830,7 @@ public final class SkyDialogs {
                 clearBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
                 if (q.isEmpty()) {
                     searchSeq.incrementAndGet();
+                    cityFetchingBadge.setVisibility(View.GONE);
                     renderSuggestions.accept("", recentSearches);
                     return;
                 }
@@ -672,6 +838,7 @@ public final class SkyDialogs {
                 renderSuggestions.accept(q, local);
                 if (q.length() < 2) {
                     searchSeq.incrementAndGet();
+                    cityFetchingBadge.setVisibility(View.GONE);
                     return;
                 }
                 pendingSearch[0] = () -> {
